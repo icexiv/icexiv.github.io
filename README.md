@@ -37,7 +37,7 @@ Notist 将正文编译成 HTML，extension 不拼接正文或界面 HTML，模�
 ## 产品入口
 
 - Market：详情页的「打开 Market」按部署目标指向 GitHub Pages 或 `market.icexiv.top`。
-- DB：打开物品资料库；国内站链接 `https://db.icexiv.top/`，国际站链接 GitHub Pages。
+- DB：打开物品与任务图鉴，统一指向 `https://db.icexiv.top/`（Astro SSR 服务）。
 - Eorzea：FFXIV 国服启动器，标记「实验」，App 按正式版／Dev 和平台提供下载；CLI 提供 Git 源码安装说明。
 
 Market 卡片使用透明背景的交易板项目标识，资源为 `static/logos/market.png`，与 Market 仓库的 `app/public/logo.png` 保持一致。DB 卡片使用所思大书院项目标识，资源为 `static/logos/db.png`，与 DB 仓库的 `static/logo.png` 保持一致。Eorzea 卡片使用水晶塔项目标识，资源为 `static/logos/eorzea.png`，与 Eorzea 仓库的 `assets/eorzea.png` 保持一致。图标尺寸随卡片适配，不另加彩色底板。站点顶部与 favicon 继续使用 IceXIV 冰方块主标识。
@@ -62,16 +62,16 @@ Eorzea 正式版和 Dev 各使用一个紧凑分体按钮：主按钮下载当�
 背景为横向铺满、固定高度的点阵，不使用灰色衬底；触屏设备和减少动态效果模式下取消大图跟随倾斜，窄窗口中的鼠标仍可使用。
 截图不裁切，仅作展示，不提供点击放大。Market 和 Eorzea 均使用原生 2 倍像素密度的实际界面截图，不对旧图插值放大。
 
-DB 使用物品目录、详情页及模型、乐谱、肖像教材的实拍截图，位于 `content/assets/db-*.webp`。
+DB 使用物品目录、交互式任务星图、物品详情与交互地图、WebGPU 三维预览、乐谱与肖像教材的实拍截图，位于 `content/assets/db-*.webp`。
 截图按比例完整显示，不重构产品布局。为保护隐私，仅将敏感文字替换为骨架短条，保留控件边框、图标及区域结构。替换截图时同步更新图片尺寸和替代文本。
 
 ### Market 截图来源
 
-- 页面：<https://icexiv.github.io/icexiv-market/#/item/10>
-- 截图日期：2026-11-14
-- 页面构建标识：`ae33472`
-- 视口：1040 × 680，像素密度为 2，导出图片 2080 × 1360
-- 文件：`content/assets/market-screenshot-hidpi.png`
+- 主图页面：<https://market.icexiv.top/#/item/33916>（附 `#/item/44001` 与 `#/materia` 双图展示）
+- 截图日期：2026-12-10
+- 页面构建标识：`6976d66`
+- 视口：1040 × 690，像素密度为 2，导出图片 2080 × 1380
+- 文件：`content/assets/market-screenshot-hidpi.png`、`content/assets/market-crafting.webp`、`content/assets/market-materia.webp`
 
 截图中的数据为拍摄时的行情，不代表当前价格。更新截图应使用实际产品页面，不修改页面结构或编造数据。
 

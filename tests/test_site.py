@@ -81,7 +81,7 @@ class SiteTests(unittest.TestCase):
         placeholders = self.page.with_class("preview-placeholder")
         self.assertFalse(placeholders)
         self.assertEqual(len(self.page.with_class("db-fan")), 1)
-        self.assertEqual(len(self.page.with_class("db-spread")), 1)
+        self.assertEqual(len(self.page.with_class("db-spread")), 3)
 
     def test_project_selection_structure(self):
         selectors = [a for _, a in self.page.elements if "data-select" in a]
@@ -133,7 +133,7 @@ class SiteTests(unittest.TestCase):
                   if tag == "img" and "brand-mark" not in attrs.get("class", "").split()
                   and "project-logo" not in attrs.get("class", "").split()
                   and "police-beian" not in attrs.get("src", "")]
-        self.assertEqual(len(images), 8)
+        self.assertEqual(len(images), 13)
         for image in images:
             with self.subTest(image=image["src"]):
                 self.assertTrue(image.get("alt"))
@@ -188,7 +188,7 @@ class SiteTests(unittest.TestCase):
         market = [attrs["href"] for _, attrs in self.page.with_class("product-link") if "href" in attrs]
         expected = "https://market.icexiv.top/" if domestic else "https://icexiv.github.io/icexiv-market/"
         self.assertIn(expected, market)
-        self.assertIn("https://db.icexiv.top/" if domestic else "https://icexiv.github.io/icexiv-db/", market)
+        self.assertIn("https://db.icexiv.top/", market)
         police = self.page.with_class("legal-police")
         self.assertEqual(len(police), 1 if domestic else 0)
         if domestic:

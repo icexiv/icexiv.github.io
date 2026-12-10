@@ -2,11 +2,12 @@
 
 #import "../components/media.not" as media;
 
-Windows 原生启动，Linux / macOS 通过 Wine 运行。集成 Dalamud，多帐号支持。
+使用 Rust 编写的 FFXIV 国服第三方启动器，提供基于 Iced 软件渲染的图形界面 `eorzea-app` 与独立命令行工具 `eoz`，二者共享账号与配置。Windows 原生启动，Linux / macOS 通过 Wine 运行。
 
-- Windows / Linux / macOS
-- Dalamud 插件框架
-- 多帐号支持
+- 叨鱼扫码、密码与自动登录，支持多账号管理
+- 游戏更新、补丁下载与文件完整性校验
+- Windows / Linux / macOS 跨平台运行（macOS 尚未经真机验证）
+- 集成 Dalamud 插件框架与启动器版本检查
 
 ### 命令行工具
 

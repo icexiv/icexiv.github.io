@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="IceXIV · FF14 工具集">
+    <meta name="description" content="IceXIV · FF14 工具集：Market 市场查价、DB 物品与任务图鉴、Eorzea 跨平台国服启动器。">
     <meta name="theme-color" content="#ffffff">
     <title>{{ page.title }}</title>
     <link rel="icon" href="{{ url(path='logo.svg') }}" type="image/svg+xml">

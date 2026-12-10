@@ -2,7 +2,7 @@
 id = "market"
 page = "projects/market.md"
 icon = "market"
-description = "更现代、干净的 FF14 市场查价网站，及时更新中文物品名称映射。"
+description = "更现代、干净的 FF14 市场查价网站，提供挂单与成交分布、NPC 参考价、配方成本估算与个人收藏行情。"
 repo = "https://github.com/icexiv/icexiv-market"
 repo_name = "icexiv-market"
 action = "open"
@@ -18,12 +18,11 @@ sources = [
 id = "db"
 page = "projects/db.md"
 icon = "db"
-description = "查询国服物品，试听管弦乐琴乐谱，支持三维模型试穿、发型面妆预览与多轨时间轴动作特效回放。"
+description = "国服物品与任务图鉴，支持交互式任务星图、商店兑换与游戏地图定位、WebGPU 三维试穿与乐谱试听。"
 repo = "https://github.com/icexiv/icexiv-db"
 repo_name = "icexiv-db"
 action = "open"
-action_url = "https://icexiv.github.io/icexiv-db/"
-action_urls = { cn = "https://db.icexiv.top/" }
+action_url = "https://db.icexiv.top/"
 action_label = "打开 DB"
 sources = [
   { name = "icexiv-data", url = "https://github.com/icexiv/icexiv-data" },
@@ -34,7 +33,7 @@ sources = [
 id = "eorzea"
 page = "projects/eorzea.md"
 icon = "eorzea"
-description = "FFXIV 国服启动器，支持 Windows / Linux / macOS 跨平台运行及 Dalamud 插件框架。"
+description = "使用 Rust 编写的 FFXIV 国服启动器，支持 Windows / Linux / macOS 跨平台运行、多账号管理与 Dalamud 插件框架。"
 badge = "实验"
 badge_class = "experimental"
 repo = "https://github.com/icexiv/eorzea"
