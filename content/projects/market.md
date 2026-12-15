@@ -1,4 +1,5 @@
-@!(title: "Market", template: "project")
+#import "notist/ssg": Page;
+@!Page { title: "Market", template: "project" }
 
 #import "../components/media.not" as media;
 
