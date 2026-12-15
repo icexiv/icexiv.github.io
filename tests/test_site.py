@@ -10,6 +10,11 @@ from urllib.parse import parse_qs, urlsplit
 PROJECT = Path(__file__).resolve().parents[1]
 ROOT = Path(os.environ.get("SITE_ROOT", PROJECT / "dist"))
 PAGE = ROOT / "index.html"
+TRACKER = "/_analytics/tracker.js"
+
+
+def is_origin_script(tag, field, value):
+    return tag == "script" and field == "src" and value == TRACKER
 
 
 class Page(HTMLParser):
@@ -64,7 +69,7 @@ class SiteTests(unittest.TestCase):
         for tag, attrs in self.page.elements:
             for attr in ("href", "src"):
                 value = attrs.get(attr)
-                if value and not urlsplit(value).scheme:
+                if value and not is_origin_script(tag, attr, value) and not urlsplit(value).scheme:
                     url = urlsplit(value)
                     if url.path:
                         self.assertTrue((ROOT / url.path.lstrip("/")).is_file(), value)
@@ -198,15 +203,15 @@ class SiteTests(unittest.TestCase):
 
     def test_domestic_analytics_injection(self):
         domestic = os.environ.get("SITE_TARGET") == "cn"
-        scripts = [attrs for tag, attrs in self.page.elements if tag == "script" and "src" in attrs]
-        tracker = [attrs for attrs in scripts if "_analytics/tracker.js" in attrs["src"]]
-        self.assertEqual(len(tracker), 1 if domestic else 0)
-        if domestic:
-            self.assertEqual(tracker[0]["src"], "/_analytics/tracker.js")
-            self.assertEqual(tracker[0]["referrerpolicy"], "no-referrer")
-            source = (ROOT / "_analytics/tracker.js").read_text()
-            self.assertIn("icexiv.top", source)
-            self.assertIn("/projects/eorzea.html", source)
+        self.assertFalse((ROOT / "_analytics").exists())
+        expected = [{"src": TRACKER, "defer": None, "referrerpolicy": "no-referrer"}] if domestic else []
+        for path in ROOT.rglob("*.html"):
+            with self.subTest(page=path):
+                html = path.read_text()
+                scripts = [attrs for tag, attrs in Page(html).elements
+                           if tag == "script" and "_analytics/" in attrs.get("src", "")]
+                self.assertEqual(scripts, expected)
+                self.assertEqual(html.count("_analytics/"), len(expected))
 
     def test_standalone_project_pages(self):
         for key in ("market", "db", "eorzea"):
@@ -223,7 +228,7 @@ class SiteTests(unittest.TestCase):
                     for field in ("src", "href"):
                         value = attrs.get(field, "")
                         parsed = urlsplit(value)
-                        if parsed.path and not parsed.scheme:
+                        if parsed.path and not parsed.scheme and not is_origin_script(tag, field, value):
                             self.assertTrue((ROOT / parsed.path.lstrip("/")).is_file(), value)
 
 

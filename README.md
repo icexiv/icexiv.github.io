@@ -121,6 +121,6 @@ Pages Source 使用 **GitHub Actions**。服务器部署使用专用受限密钥
 
 ## 国内站访问统计
 
-`icexiv.top` 复用 Market 自托管的 Medama：静态站提供 `/_analytics/tracker.js`，Caddy 只开放脚本、`ping` 和同源 `hit` 转发，后台不经过公网。国际站、开发时和 GitHub Pages 均不注入统计脚本。
+国内构建（`SITE_TARGET=cn`）的首页和各项目页各加载一次同源脚本 `/_analytics/tracker.js`。国际站、GitHub Pages 和默认开发构建不注入脚本。两个静态产物都不包含 `_analytics/`。
 
-`static/_analytics/tracker.js` 只统计 `/` 与三个项目页，未知路径归入 `/other`；不上传查询串、hash、搜索词或外部 referrer 路径，无 Cookie 与持久 ID，尊重 DNT／GPC。首页切换项目不改变 URL，因此只按页面路径计数。`ops/icexiv.caddy` 中的 `/_analytics/*` 与 Caddy 服务器端配置保持一致；新增站点需在 Medama 中注册对应 hostname。
+源站 Caddy 将脚本请求和 `POST /_analytics/events` 转发给独立的 Analytics 服务。服务按 Host 提供脚本，脚本检查站点 origin 并尊重 DNT 和 GPC。脚本随服务更新，页面不固定版本或完整性哈希。路径统计规则、日志和密钥由源站管理。发布前先配置反代，详见 [部署说明](ops/README.md)。

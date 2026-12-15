@@ -46,8 +46,7 @@ jobs:
         run: |
           nix develop --no-update-lock-file --command node --check static/projects.js
           nix develop --no-update-lock-file --command node --check static/downloads.js
-          nix develop --no-update-lock-file --command node --check static/_analytics/tracker.js
-          nix develop --no-update-lock-file --command node --test tests/downloads.test.cjs tests/analytics.test.cjs
+          nix develop --no-update-lock-file --command node --test tests/downloads.test.cjs
 
       - name: Test domestic website
         env:
@@ -106,6 +105,10 @@ jobs:
         with:
           name: domestic-site
           path: dist
+      - name: Check domestic artifact before deployment
+        run: |
+          test -s dist/index.html
+          test ! -e dist/_analytics
       - name: Configure dedicated SSH key
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
