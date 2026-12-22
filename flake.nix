@@ -29,7 +29,7 @@
         } ''
           cp -r ${siteSource}/. .
           chmod -R u+w .
-          notist build -j 2
+          notist ssg build -j 2
           mkdir -p "$out"
           cp -r dist/. "$out/"
         '';

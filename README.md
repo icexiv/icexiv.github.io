@@ -8,12 +8,12 @@ IceXIV 产品入口首页，使用 Notist SSG 构建，保留原生 HTML、CSS�
 
 ```sh
 nix develop
-notist serve --port 8080 -j 4
+notist ssg serve --port 8080 -j 4
 ```
 
-访问 <http://127.0.0.1:8080>，源码变化后自动重建。静态构建使用 `notist build -j 4`，输出为 `dist/`。
+访问 <http://127.0.0.1:8080>，源码变化后自动重建。静态构建使用 `notist ssg build -j 4`，输出为 `dist/`。
 
-也可使用 `nix build --cores 4 --max-jobs 2`，构建结果位于 `result/`。不进入开发环境时，可用 `nix run .#notist -- build -j 4`。
+也可使用 `nix build --cores 4 --max-jobs 2`，构建结果位于 `result/`。不进入开发环境时，可用 `nix run .#notist -- ssg build -j 4`。
 
 日常开发使用 `dev`，通过 PR 合入 `main`。`nix build .#cn --out-link result-cn` 构建国内站；直接使用 Notist 时通过 `SITE_TARGET=cn` 选择国内配置，默认是 `global`。
 
@@ -97,7 +97,7 @@ DB 使用物品目录、交互式任务星图、物品详情与交互地图、We
 ## 检查
 
 ```sh
-notist build -j 4
+notist ssg build -j 4
 python3 -m unittest discover -s tests -v
 node --check static/projects.js
 ```
