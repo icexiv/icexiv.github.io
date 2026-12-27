@@ -5,6 +5,7 @@ icexiv.top {
 
 	@manifest path /downloads/*
 	header @manifest Cache-Control "no-cache"
+	header @manifest Access-Control-Allow-Origin "*"
 	@pages path / /index.html /projects/*
 	header @pages Cache-Control "no-cache"
 	header {

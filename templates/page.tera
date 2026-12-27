@@ -25,7 +25,7 @@
     </li>
     {% endfor %}
   </ul>
-  <nav class="project-pagination" aria-label="快速切换项目">
+  <nav class="project-pagination" aria-label="快速切换项目" style="--project-count: {{ site.data.catalog.count }}">
     {% for item in site.data.catalog.navigation %}<button class="project-jump" type="button" data-jump="{{ item.id }}"{% if item.active %} aria-current="true"{% endif %} aria-controls="{{ item.panel_id }}" disabled>{{ item.title }}</button>{% endfor %}
     <input class="project-scrollbar" type="range" min="0" max="{{ site.data.catalog.max }}" step="any" value="0" aria-label="拖动切换项目" aria-valuetext="{{ site.data.catalog.navigation[0].title }}" aria-controls="project-track" disabled>
   </nav>

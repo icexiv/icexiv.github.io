@@ -31,8 +31,8 @@ class ExtensionTests(unittest.TestCase):
         result = projects.respond(self.request)["data"]
         self.assertEqual(result["other"], {"preserved": True})
         catalog = result["catalog"]
-        self.assertEqual(catalog["count"], 3)
-        self.assertEqual(catalog["max"], 2)
+        self.assertEqual(catalog["count"], 4)
+        self.assertEqual(catalog["max"], 3)
         for card, nav, panel in zip(catalog["cards"], catalog["navigation"], catalog["panels"]):
             self.assertEqual(card["id"], nav["id"])
             self.assertEqual(card["panel_id"], panel["panel_id"])
@@ -43,8 +43,8 @@ class ExtensionTests(unittest.TestCase):
     def test_project_count_is_not_hardcoded(self):
         self.request["data"]["projects"]["projects"].pop()
         result = projects.catalog(self.request)
-        self.assertEqual(result["count"], 2)
-        self.assertEqual(result["max"], 1)
+        self.assertEqual(result["count"], 3)
+        self.assertEqual(result["max"], 2)
 
     def test_embedded_native_image_and_link_paths(self):
         body = '<img src="../assets/test.png"><a href="db.html">DB</a><a href="#cli">CLI</a>'
@@ -86,4 +86,19 @@ class ExtensionTests(unittest.TestCase):
         responses = [json.loads(line) for line in completed.stdout.splitlines()]
         self.assertEqual(len(responses), 2)
         self.assertEqual(responses[0], {"version": 2, "event": "before_compile"})
-        self.assertEqual(responses[1]["data"]["catalog"]["count"], 3)
+        self.assertEqual(responses[1]["data"]["catalog"]["count"], 4)
+
+    def test_download_metadata_resolves_per_project_and_target(self):
+        global_cards = projects.catalog(self.request, "global")["cards"]
+        domestic_cards = projects.catalog(self.request, "cn")["cards"]
+        craft_global = next(card for card in global_cards if card["id"] == "craft")
+        craft_cn = next(card for card in domestic_cards if card["id"] == "craft")
+        eorzea_global = next(card for card in global_cards if card["id"] == "eorzea")
+        eorzea_cn = next(card for card in domestic_cards if card["id"] == "eorzea")
+        self.assertEqual(craft_global["download_manifest"], "https://icexiv.top/downloads/icexiv-craft-helper.json")
+        self.assertEqual(craft_cn["download_manifest"], "/downloads/icexiv-craft-helper.json")
+        self.assertEqual(craft_cn["download_source"], "cdn")
+        self.assertEqual(craft_cn["download_repo"], "icexiv/icexiv-craft")
+        self.assertEqual(craft_cn["download_platforms"], ["windows-x86_64", "linux-x86_64", "macos-aarch64", "macos-x86_64"])
+        self.assertEqual(eorzea_global["download_source"], "github")
+        self.assertEqual(eorzea_cn["download_source"], "tos")

@@ -9,22 +9,26 @@ class Element {
   removeAttribute(k) { delete this.attributes[k]; if (k === 'href') delete this.href; }
   addEventListener(k, callback) { this.listeners[k] = callback; }
 }
-function asset(source, filename = 'app.zip') {
-  return { filename, size: 1024, sha256: 'a'.repeat(64),
-    url: source === 'github' ? `https://github.com/icexiv/eorzea/releases/download/dev-build/${filename}`
-      : 'https://azurice-shadow.tos-cn-beijing.volces.com/eorzea/objects/sha256/aa/' + 'a'.repeat(62) };
+function asset(source, filename = 'app.zip', repo = 'icexiv/eorzea') {
+  const repoName = repo.split('/')[1];
+  const base = { filename, size: 1024, sha256: 'a'.repeat(64),
+    url: source === 'github' ? `https://github.com/${repo}/releases/download/dev-build/${filename}`
+      : source === 'cdn' ? `https://cdn.icexiv.top/releases/${repoName}/dev-build/${filename}`
+      : `https://azurice-shadow.tos-cn-beijing.volces.com/${repoName}/objects/sha256/aa/` + 'a'.repeat(62) };
+  if (source === 'cdn') base.fallback_url = `https://github.com/${repo}/releases/download/dev-build/${filename}`;
+  return base;
 }
-function manifest(source = 'github') {
+function manifest(source = 'github', repo = 'icexiv/eorzea') {
   return { schema: 1, source, channels: { stable: null, dev: { version: 'dev-test', assets: {
-    'windows-x86_64': asset(source), 'macos-aarch64': asset(source, 'app.dmg'),
+    'windows-x86_64': asset(source, 'app.zip', repo), 'macos-aarch64': asset(source, 'app.dmg', repo),
   } } } };
 }
-async function run(data = manifest(), { source = 'github', failed = false, navigator = {} } = {}) {
+async function run(data = manifest(), { source = 'github', repo, platforms = ['windows-x86_64', 'linux-x86_64', 'macos-aarch64'], failed = false, navigator = {} } = {}) {
   const status = new Element(), retry = new Element();
   const channels = {};
   for (const name of ['stable', 'dev']) {
     const main = new Element(), version = new Element(), filename = new Element(), menuLabel = new Element();
-    const options = ['windows-x86_64', 'linux-x86_64', 'macos-aarch64'].map(key => {
+    const options = platforms.map(key => {
       const link = new Element(); link.dataset.platform = key; link.note = new Element();
       link.querySelector = () => link.note;
       return link;
@@ -35,7 +39,9 @@ async function run(data = manifest(), { source = 'github', failed = false, navig
     split.querySelectorAll = () => options;
     channels[name] = { main, version, filename, options, split };
   }
-  const group = { dataset: { downloadManifest: '/manifest.json', downloadSource: source },
+  const dataset = { downloadManifest: '/manifest.json', downloadSource: source };
+  if (repo) dataset.downloadRepo = repo;
+  const group = { dataset,
     querySelector: k => k === '.download-status' ? status : retry,
     querySelectorAll: () => Object.values(channels).map(c => c.split) };
   vm.runInNewContext(fs.readFileSync('static/downloads.js', 'utf8'), {
@@ -135,4 +141,35 @@ test('denied client hints use explicit UA architecture', async () => {
     userAgentData: { getHighEntropyValues: async () => { throw new Error('denied'); } },
   } });
   assert.equal(c.dev.filename.textContent, 'app.zip');
+});
+test('CDN manifest validates icexiv-craft-helper assets, fallback_url, and macOS Intel option', async () => {
+  const repo = 'icexiv/icexiv-craft';
+  const data = {
+    schema: 1, source: 'cdn', channels: {
+      stable: null,
+      dev: {
+        version: 'dev-75eacb1-17-1',
+        assets: {
+          'windows-x86_64': asset('cdn', 'icexiv-craft-helper-dev-75eacb1-17-1-windows-x86_64.zip', repo),
+          'linux-x86_64': asset('cdn', 'icexiv-craft-helper-dev-75eacb1-17-1-linux-x86_64.tar.gz', repo),
+          'macos-aarch64': asset('cdn', 'icexiv-craft-helper-dev-75eacb1-17-1-macos-aarch64.app.tar.gz', repo),
+          'macos-x86_64': asset('cdn', 'icexiv-craft-helper-dev-75eacb1-17-1-macos-x86_64.app.tar.gz', repo),
+        },
+      },
+    },
+  };
+  const platforms = ['windows-x86_64', 'linux-x86_64', 'macos-aarch64', 'macos-x86_64'];
+  const { channels: c, status } = await run(data, { source: 'cdn', repo, platforms });
+  assert.equal(c.stable.version.textContent, '未发布');
+  assert.equal(c.dev.version.textContent, '75eacb1');
+  assert.match(c.dev.main.href, /^https:\/\/cdn\.icexiv\.top\/releases\/icexiv-craft\/dev-build\//);
+  assert.match(status.textContent, /Dev 测试版/);
+  assert.match(status.textContent, /国内 CDN/);
+  assert.equal(c.dev.options[3].hidden, false);
+  assert.match(c.dev.options[3].href, /macos-x86_64\.app\.tar\.gz$/);
+  const bad = structuredClone(data);
+  bad.channels.dev.assets['windows-x86_64'].fallback_url = 'https://evil.example.com/a.zip';
+  const invalid = await run(bad, { source: 'cdn', repo, platforms });
+  assert.equal(invalid.channels.dev.main.href, undefined);
+  assert.equal(invalid.retry.hidden, false);
 });

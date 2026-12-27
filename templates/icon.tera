@@ -1,4 +1,3 @@
 <span class="icon {{ project.icon }}-icon">
-  {% set logo_path = 'logos/' ~ project.icon ~ '.png' %}
-  <img class="project-logo" src="{{ url(path=logo_path) }}" width="40" height="40" alt="">
+  <img class="project-logo" src="{{ url(path=project.icon_path) }}" width="40" height="40" alt="">
 </span>

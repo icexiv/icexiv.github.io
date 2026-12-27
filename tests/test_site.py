@@ -79,26 +79,26 @@ class SiteTests(unittest.TestCase):
     def test_independent_links(self):
         self.assertFalse(self.page.nested_links)
         self.assertEqual(self.page.anchor_depth, 0)
-        self.assertEqual(len(self.page.with_class("product-link")), 4)
+        self.assertEqual(len(self.page.with_class("product-link")), 6)
 
     def test_cards_and_placeholders(self):
-        self.assertEqual(len(self.page.with_class("project-card")), 3)
+        self.assertEqual(len(self.page.with_class("project-card")), 4)
         placeholders = self.page.with_class("preview-placeholder")
         self.assertFalse(placeholders)
         self.assertEqual(len(self.page.with_class("db-fan")), 1)
-        self.assertEqual(len(self.page.with_class("db-spread")), 3)
+        self.assertEqual(len(self.page.with_class("db-spread")), 4)
 
     def test_project_selection_structure(self):
         selectors = [a for _, a in self.page.elements if "data-select" in a]
         panels = [a for _, a in self.page.elements if "data-project-panel" in a]
-        self.assertEqual(len(selectors), 3)
-        self.assertEqual(len(panels), 3)
+        self.assertEqual(len(selectors), 4)
+        self.assertEqual(len(panels), 4)
         self.assertEqual(sum(a.get("aria-pressed") == "true" for a in selectors), 1)
         self.assertEqual(sum("hidden" not in a for a in panels), 1)
         for selector in selectors:
             self.assertTrue(any(p["id"] == selector["aria-controls"] and p["data-project-panel"] == selector["data-select"] for p in panels))
         jumps = [a for _, a in self.page.elements if "data-jump" in a]
-        self.assertEqual(len(jumps), 3)
+        self.assertEqual(len(jumps), 4)
         self.assertEqual(sum(a.get("aria-current") == "true" for a in jumps), 1)
         for jump in jumps:
             self.assertTrue(any(p["id"] == jump["aria-controls"] and p["data-project-panel"] == jump["data-jump"] for p in panels))
@@ -138,7 +138,7 @@ class SiteTests(unittest.TestCase):
                   if tag == "img" and "brand-mark" not in attrs.get("class", "").split()
                   and "project-logo" not in attrs.get("class", "").split()
                   and "police-beian" not in attrs.get("src", "")]
-        self.assertEqual(len(images), 13)
+        self.assertEqual(len(images), 17)
         for image in images:
             with self.subTest(image=image["src"]):
                 self.assertTrue(image.get("alt"))
@@ -156,21 +156,21 @@ class SiteTests(unittest.TestCase):
         primary = self.page.with_class("download-primary")
         toggle = self.page.with_class("download-toggle")
         options = self.page.with_class("download-option")
-        self.assertEqual(len(primary), 2)
+        self.assertEqual(len(primary), 4)
         self.assertEqual({attrs["data-channel"] for _, attrs in primary}, {"stable", "dev"})
         for tag, attrs in primary:
             self.assertEqual(tag, "a")
             self.assertEqual(attrs["aria-disabled"], "true")
             self.assertNotIn("href", attrs)
-        self.assertEqual(len(toggle), 2)
+        self.assertEqual(len(toggle), 4)
         for tag, attrs in toggle:
             self.assertEqual(tag, "summary")
             self.assertNotIn("disabled", attrs)
-        self.assertEqual(len(options), 6)
+        self.assertEqual(len(options), 14)
         for _, attrs in options:
             self.assertIn("data-platform", attrs)
             self.assertEqual(attrs["aria-disabled"], "true")
-        self.assertEqual(len(self.page.with_class("download-filename")), 2)
+        self.assertEqual(len(self.page.with_class("download-filename")), 4)
 
     def test_same_tab_links_use_horizontal_arrow(self):
         html = PAGE.read_text()
@@ -185,9 +185,15 @@ class SiteTests(unittest.TestCase):
 
     def test_deployment_source_and_legal_footer(self):
         domestic = os.environ.get("SITE_TARGET") == "cn"
-        group = self.page.with_class("download-controls")[0][1]
-        self.assertEqual(group["data-download-source"], "tos" if domestic else "github")
-        self.assertEqual(group["data-download-manifest"], "/downloads/eorzea.json" if domestic
+        groups = {attrs["data-download-repo"]: attrs for _, attrs in self.page.with_class("download-controls")}
+        self.assertEqual(set(groups), {"icexiv/icexiv-craft", "icexiv/eorzea"})
+        craft = groups["icexiv/icexiv-craft"]
+        self.assertEqual(craft["data-download-source"], "cdn")
+        self.assertEqual(craft["data-download-manifest"], "/downloads/icexiv-craft-helper.json" if domestic
+                         else "https://icexiv.top/downloads/icexiv-craft-helper.json")
+        eorzea = groups["icexiv/eorzea"]
+        self.assertEqual(eorzea["data-download-source"], "tos" if domestic else "github")
+        self.assertEqual(eorzea["data-download-manifest"], "/downloads/eorzea.json" if domestic
                          else "https://raw.githubusercontent.com/icexiv/eorzea/main/downloads/github.json")
         self.assertEqual(bool(self.page.with_class("legal-footer")), domestic)
         market = [attrs["href"] for _, attrs in self.page.with_class("product-link") if "href" in attrs]
@@ -214,7 +220,7 @@ class SiteTests(unittest.TestCase):
                 self.assertEqual(html.count("_analytics/"), len(expected))
 
     def test_standalone_project_pages(self):
-        for key in ("market", "db", "eorzea"):
+        for key in ("market", "db", "craft", "eorzea"):
             with self.subTest(project=key):
                 html = (ROOT / "projects" / f"{key}.html").read_text()
                 page = Page(html)

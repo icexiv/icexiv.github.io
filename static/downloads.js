@@ -6,6 +6,7 @@
     'linux-x86_64': 'Linux · x86_64', 'linux-aarch64': 'Linux · ARM64', 'linux-x86': 'Linux · 32 位',
     'macos-aarch64': 'macOS · Apple Silicon', 'macos-x86_64': 'macOS · Intel',
   };
+  const sourceLabels = { cdn: '国内 CDN', tos: 'TOS', github: 'GitHub Release' };
 
   async function detectPlatform() {
     const ua = navigator.userAgent || '';
@@ -39,8 +40,10 @@
   }
   const detectedPlatform = detectPlatform();
 
-  function validate(data, source) {
+  function validate(data, source, repo = 'icexiv/eorzea') {
+    const repoName = repo.split('/')[1] || '';
     if (data.schema !== 1 || data.source !== source || !data.channels) throw new Error('清单格式不正确');
+    if (!['github', 'tos', 'cdn'].includes(source)) throw new Error('下载来源不正确');
     for (const name of ['stable', 'dev']) {
       const channel = data.channels[name];
       if (channel === null) continue;
@@ -50,23 +53,30 @@
         if (url.protocol !== 'https:' || url.username || url.password ||
             !/^[a-f0-9]{64}$/.test(asset.sha256) || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
             typeof asset.filename !== 'string' || !asset.filename) throw new Error('下载信息不正确');
-        if (source === 'github' && (url.hostname !== 'github.com' || !url.pathname.startsWith('/icexiv/eorzea/releases/download/'))) throw new Error('下载来源不正确');
+        if (source === 'github' && (url.hostname !== 'github.com' || !url.pathname.startsWith(`/${repo}/releases/download/`))) throw new Error('下载来源不正确');
         if (source === 'tos' && (url.hostname !== 'azurice-shadow.tos-cn-beijing.volces.com' ||
-            url.pathname !== `/eorzea/objects/sha256/${asset.sha256.slice(0, 2)}/${asset.sha256.slice(2)}` || url.search || url.hash)) throw new Error('下载来源不正确');
+            url.pathname !== `/${repoName}/objects/sha256/${asset.sha256.slice(0, 2)}/${asset.sha256.slice(2)}` || url.search || url.hash)) throw new Error('下载来源不正确');
+        if (source === 'cdn' && (url.hostname !== 'cdn.icexiv.top' ||
+            !url.pathname.startsWith(`/releases/${repoName}/`) || url.search || url.hash)) throw new Error('下载来源不正确');
+        if (asset.fallback_url !== undefined) {
+          const fallback = new URL(asset.fallback_url);
+          if (fallback.protocol !== 'https:' || fallback.username || fallback.password ||
+              fallback.hostname !== 'github.com' || !fallback.pathname.startsWith(`/${repo}/releases/download/`)) throw new Error('备用下载来源不正确');
+        }
       }
     }
     return data;
   }
 
-  function load(url, source) {
-    const key = `${source}:${url}`;
+  function load(url, source, repo) {
+    const key = `${source}:${repo}:${url}`;
     if (!cache.has(key)) cache.set(key, (async () => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
       try {
         const response = await fetch(url, { signal: controller.signal, cache: 'no-cache', credentials: 'omit' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return validate(await response.json(), source);
+        return validate(await response.json(), source, repo);
       } finally { clearTimeout(timeout); }
     })().catch(error => { cache.delete(key); throw error; }));
     return cache.get(key);
@@ -76,6 +86,7 @@
     const status = group.querySelector('.download-status');
     const retry = group.querySelector('.download-retry');
     const splits = [...group.querySelectorAll('[data-download-channel]')];
+    const repo = group.dataset.downloadRepo || 'icexiv/eorzea';
     let manifest = null;
     let platform = '';
 
@@ -108,15 +119,16 @@
           option.querySelector('.download-option-note').textContent = alternative ? alternative.filename : channel ? '暂无此平台' : '未发布';
         }
       }
+      const devOnlyNote = !manifest.channels.stable && manifest.channels.dev ? ' · Dev 测试版' : '';
       status.textContent = (platform ? `已识别 ${labels[platform] || platform}` : '无法确认平台架构，请在箭头中选择') +
-        ' · 下载来源：' + (manifest.source === 'tos' ? 'TOS' : 'GitHub Release');
+        devOnlyNote + ' · ' + (sourceLabels[manifest.source] || manifest.source);
     }
 
     async function refresh() {
       retry.hidden = true;
       status.textContent = '正在读取下载信息';
       try {
-        const result = await Promise.all([load(group.dataset.downloadManifest, group.dataset.downloadSource), detectedPlatform]);
+        const result = await Promise.all([load(group.dataset.downloadManifest, group.dataset.downloadSource, repo), detectedPlatform]);
         manifest = result[0];
         platform = result[1];
         render();

@@ -30,6 +30,25 @@ sources = [
 ]
 
 [[projects]]
+id = "craft"
+page = "projects/craft.md"
+icon = "craft"
+nav_title = "Craft Helper"
+description = "纯外置、零注入的 FF14 离线 AI 生产制作助手（Rust + egui），内置 959 KB RL 模型与游戏内轻浮层。"
+repo = "https://github.com/icexiv/icexiv-craft"
+repo_name = "icexiv-craft"
+action = "download"
+download_repo = "icexiv/icexiv-craft"
+download_manifests = { global = "https://icexiv.top/downloads/icexiv-craft-helper.json", cn = "/downloads/icexiv-craft-helper.json" }
+download_sources = { global = "cdn", cn = "cdn" }
+download_platforms = ["windows-x86_64", "linux-x86_64", "macos-aarch64", "macos-x86_64"]
+download_releases_url = "https://github.com/icexiv/icexiv-craft/releases"
+sources = [
+  { name = "icexiv-data", url = "https://github.com/icexiv/icexiv-data" },
+]
+note = "MIT 开源"
+
+[[projects]]
 id = "eorzea"
 page = "projects/eorzea.md"
 icon = "eorzea"
@@ -40,3 +59,6 @@ repo = "https://github.com/icexiv/eorzea"
 repo_name = "eorzea"
 note = "早期版本"
 action = "download"
+download_repo = "icexiv/eorzea"
+download_platforms = ["windows-x86_64", "linux-x86_64", "macos-aarch64"]
+download_releases_url = "https://github.com/icexiv/eorzea/releases"
