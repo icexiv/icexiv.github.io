@@ -118,6 +118,11 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(len(self.page.with_class("jump-home-icon")), 1)
         overview_cards = [a for _, a in self.page.with_class("project-card") if "is-overview" in a.get("class", "").split()]
         self.assertEqual([a["data-project"] for a in overview_cards], ["index"])
+        index_selector = next(a for a in selectors if a["data-select"] == "index")
+        self.assertEqual(index_selector.get("aria-label"), "总览")
+        self.assertEqual(index_selector.get("title"), "总览")
+        self.assertEqual(len(self.page.with_class("overview-brand-tile")), 1)
+        self.assertEqual(len(self.page.with_class("overview-brand-mark")), 1)
         for tag, attrs, parents in self.page.locations:
             classes = attrs.get("class", "").split()
             in_overview_card = any("project-card" in a.get("class", "").split() and "is-overview" in a.get("class", "").split() for _, a in parents)
@@ -125,6 +130,7 @@ class SiteTests(unittest.TestCase):
                 self.assertNotIn("project-description", classes)
                 self.assertNotIn("card-meta", classes)
                 self.assertNotIn("repo-link", classes)
+                self.assertNotIn("overview-card-sub", classes)
         for jump in jumps:
             self.assertTrue(any(p["id"] == jump["aria-controls"] and p["data-project-panel"] == jump["data-jump"] for p in panels))
         overview_jumps = [a for _, a in self.page.elements if "data-overview-jump" in a]

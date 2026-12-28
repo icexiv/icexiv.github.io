@@ -5,7 +5,6 @@ page = "index.md"
 icon = "home"
 title = "总览"
 nav_title = "总览"
-subtitle = "FF14 工具集"
 description = "Market 市场查价、DB 物品与任务图鉴、Craft Helper 离线 AI 生产助手与 Eorzea 国服启动器。"
 
 [[projects]]

@@ -36,10 +36,11 @@
     {%- set z_index = site.data.catalog.count - z_off %}
     <li class="project-card{% if project.is_overview %} is-overview{% endif %}{% if is_active %} is-selected{% endif %}{% if project.unavailable %} unavailable{% endif %}" data-project="{{ project.id }}" data-page-title="{{ project.page_title }}" data-position="{{ pos }}" style="--card-angle: {{ angle }}deg; --card-depth: {{ depth }}px; --card-scale: {{ scale }}; z-index: {{ z_index }}">
       {%- if project.is_overview %}
-      <div class="overview-card-tile">
-        {% include "icon" %}
-        <h2><button class="project-select" id="choose-{{ project.id }}" type="button" data-select="{{ project.id }}" aria-pressed="{% if is_active %}true{% else %}false{% endif %}" aria-controls="{{ project.panel_id }}" disabled>{{ project.title }}</button></h2>
-        {% if project.subtitle %}<p class="overview-card-sub">{{ project.subtitle }}</p>{% endif %}
+      <div class="overview-brand-tile">
+        <span class="icon overview-brand-mark">
+          <img class="project-logo" src="{{ url(path='logo.svg') }}" width="76" height="76" alt="">
+        </span>
+        <h2><button class="project-select" id="choose-{{ project.id }}" type="button" data-select="{{ project.id }}" aria-pressed="{% if is_active %}true{% else %}false{% endif %}" aria-controls="{{ project.panel_id }}" aria-label="{{ project.title }}" title="{{ project.title }}" disabled><span class="overview-brand-name" aria-hidden="true">icexiv</span></button></h2>
       </div>
       {%- else %}
       <div class="project-header">

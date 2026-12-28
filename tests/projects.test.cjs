@@ -122,10 +122,10 @@ function createHarness({
     });
     if (p.id === 'index') {
       el.classList.add('is-overview');
-      el.offsetLeft = 392;
-      el.offsetWidth = 216;
+      el.offsetLeft = 400;
+      el.offsetWidth = 200;
     } else {
-      el.offsetLeft = 544 + (i - 1) * 312;
+      el.offsetLeft = 580 + (i - 1) * 312;
       el.offsetWidth = 376;
     }
     return el;
@@ -133,8 +133,11 @@ function createHarness({
 
   const selectors = withCarousel ? PROJECTS.map(p => new Element('button', {
     dataset: { select: p.id },
-    textContent: p.title,
-    attrs: { 'aria-pressed': String(p.id === initialProject) },
+    textContent: p.id === 'index' ? 'icexiv' : p.title,
+    attrs: {
+      'aria-pressed': String(p.id === initialProject),
+      ...(p.id === 'index' ? { 'aria-label': p.title, title: p.title } : {}),
+    },
   })) : [];
 
   const panels = withCarousel ? PROJECTS.map(p => {
@@ -434,12 +437,13 @@ test('scrollbar scrub and scroll snap use replaceState; popstate never writes hi
   assert.equal(h.historyCalls.length, 2);
 });
 
-test('centers variable-width overview card and aligns rail thumb to icon-only Home tab', () => {
+test('centers variable-width overview tile and aligns rail thumb to icon-only Home tab', () => {
   const h = createHarness({ url: 'https://icexiv.top/' });
-  assert.equal(h.track.style.props['--edge-start'], '392px');
+  assert.equal(h.track.style.props['--edge-start'], '400px');
   assert.equal(h.track.style.props['--edge-end'], '312px');
   assert.equal(h.pagination.style.props['--thumb-left'], '0px');
   assert.equal(h.pagination.style.props['--thumb-width'], '42px');
+  assert.equal(h.scrollbar.getAttribute('aria-valuetext'), '总览');
 
   h.jumpButtons[1].dispatch('click');
   assert.equal(h.activeId(), 'market');

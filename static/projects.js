@@ -134,7 +134,8 @@
       pagination.style.setProperty('--thumb-width', `${width}px`);
       if (scrollbar) {
         if (!scrubbing) scrollbar.value = String(index);
-        scrollbar.setAttribute('aria-valuetext', selectors[Math.round(index)].textContent.trim());
+        const activeSelector = selectors[Math.round(index)];
+        scrollbar.setAttribute('aria-valuetext', (activeSelector.getAttribute('aria-label') || activeSelector.textContent).trim());
       }
     }
 
