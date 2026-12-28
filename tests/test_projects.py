@@ -113,10 +113,10 @@ class ExtensionTests(unittest.TestCase):
                 self.assertEqual(meta["/"]["og_image"], f"{origin}/og/market.png")
                 self.assertEqual(meta["/"]["active_id"], "market")
                 self.assertEqual(meta["/"]["active_index"], 0)
-                # /projects/market.html deduplicates canonical to /
+                # /projects/market.html deduplicates canonical and og:url to /
                 market = meta["/projects/market.html"]
                 self.assertEqual(market["canonical"], f"{origin}/")
-                self.assertEqual(market["og_url"], f"{origin}/projects/market.html")
+                self.assertEqual(market["og_url"], f"{origin}/")
                 self.assertEqual(market["og_image"], f"{origin}/og/market.png")
                 self.assertEqual(market["active_id"], "market")
                 # Remaining product pages have self-referential canonicals

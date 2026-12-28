@@ -234,7 +234,7 @@ class SiteTests(unittest.TestCase):
         origin = "https://icexiv.top" if domestic else "https://icexiv.github.io"
         entries = [
             (ROOT / "index.html", "market", 0, f"{origin}/", f"{origin}/", "IceXIV · FF14 工具集", "market"),
-            (ROOT / "projects" / "market.html", "market", 0, f"{origin}/", f"{origin}/projects/market.html", "Market · IceXIV", "market"),
+            (ROOT / "projects" / "market.html", "market", 0, f"{origin}/", f"{origin}/", "Market · IceXIV", "market"),
             (ROOT / "projects" / "db.html", "db", 1, f"{origin}/projects/db.html", f"{origin}/projects/db.html", "DB · IceXIV", "db"),
             (ROOT / "projects" / "craft.html", "craft", 2, f"{origin}/projects/craft.html", f"{origin}/projects/craft.html", "icexiv-craft-helper · IceXIV", "craft"),
             (ROOT / "projects" / "eorzea.html", "eorzea", 3, f"{origin}/projects/eorzea.html", f"{origin}/projects/eorzea.html", "Eorzea · IceXIV", "eorzea"),

@@ -155,13 +155,14 @@ def pages_meta(request, catalog_data, target="global"):
     for index, card in enumerate(catalog_data["cards"]):
         is_default = index == 0
         product_title = f"{card['title']} · IceXIV"
+        canonical_url = f"{origin}/" if is_default else f"{origin}{card['url']}"
         product_meta = {
             "title": product_title,
             "description": card["description"],
-            "canonical": f"{origin}/" if is_default else f"{origin}{card['url']}",
+            "canonical": canonical_url,
             "og_title": product_title,
             "og_description": card["description"],
-            "og_url": f"{origin}{card['url']}",
+            "og_url": canonical_url,
             "og_image": card["og_image"],
             "og_image_alt": og_image_alt(card["title"]),
             "active_index": index,
