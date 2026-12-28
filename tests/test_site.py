@@ -166,9 +166,14 @@ class SiteTests(unittest.TestCase):
                 self.assertFalse(attrs.get("alt"), "项目标识与项目名称并列，图像本身是装饰")
                 self.assertTrue(any("icon" in a.get("class", "").split() for _, a in parents))
             elif tag == "img" and "police-beian" not in attrs.get("src", ""):
-                self.assertFalse(any(t in {"a", "button"} for t, _ in parents), "截图仅展示，不提供点击放大")
                 classes = {c for _, a in parents for c in a.get("class", "").split()}
-                self.assertTrue({"screen", "visual-stage"} <= classes or classes.intersection({"db-models", "db-fan", "db-spread"}))
+                if "bench-chart" in classes:
+                    links = [a for t, a in parents if t == "a"]
+                    self.assertEqual(len(links), 1, "基准小图需外包指向原图的链接")
+                    self.assertEqual(links[0].get("href"), attrs.get("src"))
+                else:
+                    self.assertFalse(any(t in {"a", "button"} for t, _ in parents), "截图仅展示，不提供点击放大")
+                    self.assertTrue({"screen", "visual-stage"} <= classes or classes.intersection({"db-models", "db-fan", "db-spread"}))
                 self.assertTrue(attrs.get("alt"))
             elif tag == "img":
                 self.assertTrue(any("legal-police" in a.get("class", "").split() for _, a in parents))
@@ -178,7 +183,7 @@ class SiteTests(unittest.TestCase):
                   if tag == "img" and "brand-mark" not in attrs.get("class", "").split()
                   and "project-logo" not in attrs.get("class", "").split()
                   and "police-beian" not in attrs.get("src", "")]
-        self.assertEqual(len(images), 17)
+        self.assertEqual(len(images), 19)
         for image in images:
             with self.subTest(image=image["src"]):
                 self.assertTrue(image.get("alt"))

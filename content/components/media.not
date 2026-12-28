@@ -13,3 +13,11 @@ fn models[children: Block] -> Block {
 fn fan[children: Block] -> Block {
     div(children).with_attr("class", "db-fan")
 }
+
+fn charts[children: Block] -> Block {
+    div(children).with_attr("class", "bench-charts")
+}
+
+fn chart[children: Block] -> Block {
+    div(children).with_attr("class", "bench-chart")
+}
