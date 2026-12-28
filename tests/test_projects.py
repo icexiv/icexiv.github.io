@@ -1,8 +1,10 @@
 import copy
+import hashlib
 import importlib.util
 import json
 import subprocess
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -74,6 +76,50 @@ class ExtensionTests(unittest.TestCase):
         self.assertIn('src="/assets/test.png"', result)
         self.assertIn('href="/projects/db.html"', result)
         self.assertIn('href="#cli"', result)
+
+    def test_embedded_html_fingerprints_body_assets(self):
+        revisions = {
+            "/assets/craft-live.webp": "111122223333",
+            "/assets/craft-bench-matrix.png": "aaaabbbbcccc",
+        }
+        body = (
+            '<img src="../assets/craft-live.webp">'
+            '<a href="../assets/craft-bench-matrix.png"><img src="../assets/craft-bench-matrix.png?rev=old#view"></a>'
+            '<a href="db.html">DB</a>'
+            '<a href="https://icexiv.top/og/craft.png">OG</a>'
+            '<a href="#cli">CLI</a>'
+        )
+        result = projects.embedded_html(body, "/projects/craft.html", revisions)
+        self.assertIn('src="/assets/craft-live.webp?rev=111122223333"', result)
+        self.assertIn('href="/assets/craft-bench-matrix.png?rev=aaaabbbbcccc"', result)
+        self.assertIn('src="/assets/craft-bench-matrix.png?rev=aaaabbbbcccc#view"', result)
+        self.assertIn('href="/projects/db.html"', result)
+        self.assertIn('href="https://icexiv.top/og/craft.png"', result)
+        self.assertIn('href="#cli"', result)
+
+    def test_catalog_fingerprints_assets_from_content_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            asset_file = tmp_root / "content" / "assets" / "sample.webp"
+            asset_file.parent.mkdir(parents=True)
+            asset_file.write_bytes(b"first-version")
+
+            req = copy.deepcopy(self.request)
+            req["root"] = str(tmp_root)
+            craft_page = next(p for p in req["pages"] if p["route"]["path"] == "projects/craft.md")
+            craft_page["html"] = '<a href="../assets/sample.webp"><img src="../assets/sample.webp"></a>'
+
+            first_rev = hashlib.sha256(b"first-version").hexdigest()[:12]
+            first_html = next(p["html"] for p in projects.catalog(req)["panels"] if p["id"] == "craft")
+            self.assertIn(f'href="/assets/sample.webp?rev={first_rev}"', first_html)
+            self.assertIn(f'src="/assets/sample.webp?rev={first_rev}"', first_html)
+
+            asset_file.write_bytes(b"second-version")
+            second_rev = hashlib.sha256(b"second-version").hexdigest()[:12]
+            self.assertNotEqual(first_rev, second_rev)
+            second_html = next(p["html"] for p in projects.catalog(req)["panels"] if p["id"] == "craft")
+            self.assertIn(f'href="/assets/sample.webp?rev={second_rev}"', second_html)
+            self.assertIn(f'src="/assets/sample.webp?rev={second_rev}"', second_html)
 
     def test_rejects_missing_page_and_duplicate_id(self):
         missing = copy.deepcopy(self.request)

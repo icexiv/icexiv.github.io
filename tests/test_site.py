@@ -74,6 +74,35 @@ class SiteTests(unittest.TestCase):
                 digest = hashlib.sha256((ROOT / url.path.lstrip("/")).read_bytes()).hexdigest()[:12]
                 self.assertEqual(parse_qs(url.query).get("rev"), [digest], "资源修改后需要同步更新链接指纹")
 
+    def test_body_asset_fingerprints(self):
+        entry_pages = [
+            ROOT / "index.html",
+            ROOT / "projects" / "market.html",
+            ROOT / "projects" / "db.html",
+            ROOT / "projects" / "craft.html",
+            ROOT / "projects" / "eorzea.html",
+        ]
+        for file_path in entry_pages:
+            with self.subTest(page=str(file_path.relative_to(ROOT))):
+                page = Page(file_path.read_text())
+                body_assets = []
+                for tag, attrs, parents in page.locations:
+                    if not any("project-body" in a.get("class", "").split() for _, a in parents):
+                        continue
+                    for field in ("src", "href"):
+                        value = attrs.get(field, "")
+                        parsed = urlsplit(value)
+                        if not parsed.scheme and parsed.path.startswith("/assets/"):
+                            body_assets.append(value)
+                # 19 screenshot <img> src + 2 benchmark chart <a href> original links
+                self.assertEqual(len(body_assets), 21)
+                for value in body_assets:
+                    parsed = urlsplit(value)
+                    target = ROOT / parsed.path.lstrip("/")
+                    self.assertTrue(target.is_file(), value)
+                    digest = hashlib.sha256(target.read_bytes()).hexdigest()[:12]
+                    self.assertEqual(parse_qs(parsed.query).get("rev"), [digest], value)
+
     def test_local_assets_exist(self):
         for tag, attrs in self.page.elements:
             for attr in ("href", "src"):
@@ -187,8 +216,11 @@ class SiteTests(unittest.TestCase):
         for image in images:
             with self.subTest(image=image["src"]):
                 self.assertTrue(image.get("alt"))
-                data = (ROOT / image["src"].lstrip("/")).read_bytes()
-                if image["src"].endswith(".webp"):
+                url = urlsplit(image["src"])
+                data = (ROOT / url.path.lstrip("/")).read_bytes()
+                digest = hashlib.sha256(data).hexdigest()[:12]
+                self.assertEqual(parse_qs(url.query).get("rev"), [digest], "正文图片需附带内容指纹")
+                if url.path.endswith(".webp"):
                     self.assertEqual(data[0:4], b"RIFF")
                     self.assertEqual(data[8:12], b"WEBP")
                     continue

@@ -7,7 +7,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
 ICON_FILES = {
     "market": "logos/market.png",
@@ -32,13 +32,46 @@ HOME_DESCRIPTION = (
 )
 
 
-def embedded_html(body, page_url):
-    """Keep local document links valid when a body is embedded on the homepage."""
+def file_revision(path):
+    """Return a 12-hex-char SHA-256 content revision for cache-busting URLs."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+
+def collect_asset_revisions(root):
+    """Map site asset URL paths (/assets/...) to their content revisions."""
+    revisions = {}
+    root_path = Path(root)
+    for base in (root_path / "static" / "assets", root_path / "content" / "assets"):
+        if not base.is_dir():
+            continue
+        for asset in sorted(base.rglob("*")):
+            if asset.is_file():
+                rel = asset.relative_to(base).as_posix()
+                revisions[f"/assets/{rel}"] = file_revision(asset)
+    return revisions
+
+
+def append_revision(url, asset_revisions):
+    """Append ?rev=<hash> to a local asset URL when a fingerprint is known."""
+    if not asset_revisions:
+        return url
+    parts = urlsplit(url)
+    revision = asset_revisions.get(parts.path) or asset_revisions.get(unquote(parts.path))
+    if not revision:
+        return url
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "rev"]
+    query.append(("rev", revision))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+def embedded_html(body, page_url, asset_revisions=None):
+    """Keep local document links valid and fingerprint body assets when embedded."""
     def replace(match):
         target = html.unescape(match[2])
         if target.startswith("#") or urlsplit(target).scheme or target.startswith("//"):
             return match[0]
-        return f'{match[1]}="{html.escape(urljoin(page_url, target), quote=True)}"'
+        resolved = append_revision(urljoin(page_url, target), asset_revisions)
+        return f'{match[1]}="{html.escape(resolved, quote=True)}"'
     return re.sub(r'\b(href|src)="([^"]*)"', replace, body)
 
 
@@ -49,12 +82,14 @@ def resolve_origin(deployment, target="global"):
     return origin.rstrip("/")
 
 
-def catalog(request, target="global"):
+def catalog(request, target="global", asset_revisions=None):
     """Join project metadata with compiled bodies; resolve per-target action URLs."""
     pages = {page["route"]["path"]: page for page in request["pages"]}
     entries = request["data"]["projects"]["projects"]
     deployment = request["data"].get("deployment", {})
     origin = resolve_origin(deployment, target)
+    if asset_revisions is None:
+        asset_revisions = collect_asset_revisions(request["root"]) if "root" in request else {}
     home_page = pages.get("index.md")
     home_title = home_page["title"] if home_page and home_page.get("title") else HOME_TITLE
     default_manifest = deployment.get("server_manifest" if target == "cn" else "github_manifest", "")
@@ -78,7 +113,7 @@ def catalog(request, target="global"):
             title = entry.get("title", "总览")
             page_url = "/"
             page_title = home_title
-            body_html = embedded_html(page["html"], page_url) if page and page.get("html") else ""
+            body_html = embedded_html(page["html"], page_url, asset_revisions) if page and page.get("html") else ""
         else:
             source = entry["page"]
             if source not in pages:
@@ -89,7 +124,7 @@ def catalog(request, target="global"):
             title = page["title"]
             page_url = page["route"]["url"]
             page_title = f"{title} · IceXIV"
-            body_html = embedded_html(page["html"], page_url)
+            body_html = embedded_html(page["html"], page_url, asset_revisions)
         share_path = page_url
         og_image_path = f"og/{key}.png"
         common = dict(
@@ -212,7 +247,9 @@ def respond(request):
     target = os.environ.get("SITE_TARGET", "global")
     if target not in {"global", "cn"}:
         raise ValueError("SITE_TARGET must be global or cn")
-    catalog_data = catalog(request, target)
+    root = Path(request["root"])
+    asset_revisions = collect_asset_revisions(root)
+    catalog_data = catalog(request, target, asset_revisions=asset_revisions)
     data["catalog"] = catalog_data
     data["pages_meta"] = pages_meta(request, catalog_data, target)
     deployment = data["deployment"]
@@ -223,9 +260,8 @@ def respond(request):
         manifest=deployment["server_manifest" if target == "cn" else "github_manifest"],
         source="tos" if target == "cn" else "github",
     )
-    root = Path(request["root"])
     data["revisions"] = {
-        name: hashlib.sha256((root / "static" / name).read_bytes()).hexdigest()[:12]
+        name: file_revision(root / "static" / name)
         for name in ("style.css", "projects.js", "downloads.js")
     }
     response["data"] = data
