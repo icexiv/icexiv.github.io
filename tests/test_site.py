@@ -92,7 +92,8 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(len(self.page.with_class("product-link")), 6)
 
     def test_cards_and_placeholders(self):
-        self.assertEqual(len(self.page.with_class("project-card")), 4)
+        self.assertEqual(len(self.page.with_class("project-card")), 5)
+        self.assertEqual(len(self.page.with_class("overview-card")), 4)
         placeholders = self.page.with_class("preview-placeholder")
         self.assertFalse(placeholders)
         self.assertEqual(len(self.page.with_class("db-fan")), 1)
@@ -101,20 +102,32 @@ class SiteTests(unittest.TestCase):
     def test_project_selection_structure(self):
         selectors = [a for _, a in self.page.elements if "data-select" in a]
         panels = [a for _, a in self.page.elements if "data-project-panel" in a]
-        self.assertEqual(len(selectors), 4)
-        self.assertEqual(len(panels), 4)
+        self.assertEqual(len(selectors), 5)
+        self.assertEqual(len(panels), 5)
         self.assertEqual(sum(a.get("aria-pressed") == "true" for a in selectors), 1)
         self.assertEqual(sum("hidden" not in a for a in panels), 1)
         for selector in selectors:
             self.assertTrue(any(p["id"] == selector["aria-controls"] and p["data-project-panel"] == selector["data-select"] for p in panels))
         jumps = [a for _, a in self.page.elements if "data-jump" in a]
-        self.assertEqual(len(jumps), 4)
+        self.assertEqual(len(jumps), 5)
         self.assertEqual(sum(a.get("aria-current") == "true" for a in jumps), 1)
+        home_jump = next(a for a in jumps if a["data-jump"] == "index")
+        self.assertEqual(home_jump.get("aria-label"), "总览")
+        self.assertEqual(len(self.page.with_class("jump-home-icon")), 1)
         for jump in jumps:
             self.assertTrue(any(p["id"] == jump["aria-controls"] and p["data-project-panel"] == jump["data-jump"] for p in panels))
+        overview_jumps = [a for _, a in self.page.elements if "data-overview-jump" in a]
+        self.assertEqual([a["data-overview-jump"] for a in overview_jumps], ["market", "db", "craft", "eorzea"])
+        self.assertEqual([a["href"] for a in overview_jumps], [
+            "/projects/market.html",
+            "/projects/db.html",
+            "/projects/craft.html",
+            "/projects/eorzea.html",
+        ])
         scrollbars = [a for _, a in self.page.with_class("project-scrollbar")]
         self.assertEqual(len(scrollbars), 1)
         self.assertEqual(scrollbars[0]["type"], "range")
+        self.assertEqual(scrollbars[0]["max"], "4")
         self.assertEqual(scrollbars[0]["step"], "any")
         self.assertEqual(scrollbars[0]["aria-controls"], "project-track")
 
@@ -232,33 +245,34 @@ class SiteTests(unittest.TestCase):
     def test_entry_pages_and_social_meta(self):
         domestic = os.environ.get("SITE_TARGET") == "cn"
         origin = "https://icexiv.top" if domestic else "https://icexiv.github.io"
+        self.assertFalse((ROOT / "projects" / "index.html").exists(), "index overview should live only at /")
         entries = [
-            (ROOT / "index.html", "market", 0, f"{origin}/", f"{origin}/", "IceXIV · FF14 工具集", "market"),
-            (ROOT / "projects" / "market.html", "market", 0, f"{origin}/", f"{origin}/", "Market · IceXIV", "market"),
-            (ROOT / "projects" / "db.html", "db", 1, f"{origin}/projects/db.html", f"{origin}/projects/db.html", "DB · IceXIV", "db"),
-            (ROOT / "projects" / "craft.html", "craft", 2, f"{origin}/projects/craft.html", f"{origin}/projects/craft.html", "icexiv-craft-helper · IceXIV", "craft"),
-            (ROOT / "projects" / "eorzea.html", "eorzea", 3, f"{origin}/projects/eorzea.html", f"{origin}/projects/eorzea.html", "Eorzea · IceXIV", "eorzea"),
+            (ROOT / "index.html", "index", 0, f"{origin}/", f"{origin}/", "IceXIV · FF14 工具集", "index"),
+            (ROOT / "projects" / "market.html", "market", 1, f"{origin}/projects/market.html", f"{origin}/projects/market.html", "Market · IceXIV", "market"),
+            (ROOT / "projects" / "db.html", "db", 2, f"{origin}/projects/db.html", f"{origin}/projects/db.html", "DB · IceXIV", "db"),
+            (ROOT / "projects" / "craft.html", "craft", 3, f"{origin}/projects/craft.html", f"{origin}/projects/craft.html", "icexiv-craft-helper · IceXIV", "craft"),
+            (ROOT / "projects" / "eorzea.html", "eorzea", 4, f"{origin}/projects/eorzea.html", f"{origin}/projects/eorzea.html", "Eorzea · IceXIV", "eorzea"),
         ]
         for file_path, expected_id, expected_index, expected_canonical, expected_og_url, expected_title, expected_og_id in entries:
             with self.subTest(page=str(file_path.relative_to(ROOT))):
                 html = file_path.read_text()
                 page = Page(html)
-                # Full carousel + 4 panels exist in DOM on every entry page
+                # Full carousel + 5 panels exist in DOM on every entry page
                 cards = page.with_class("project-card")
                 panels = page.with_class("project-panel")
                 selectors = [a for _, a in page.elements if "data-select" in a]
                 jumps = [a for _, a in page.elements if "data-jump" in a]
                 copy_buttons = [a for _, a in page.elements if "data-copy-link" in a]
-                self.assertEqual(len(cards), 4)
-                self.assertEqual(len(panels), 4)
-                self.assertEqual(len(selectors), 4)
-                self.assertEqual(len(jumps), 4)
-                self.assertEqual(len(copy_buttons), 4)
-                # Baked initial state matches the target product
+                self.assertEqual(len(cards), 5)
+                self.assertEqual(len(panels), 5)
+                self.assertEqual(len(selectors), 5)
+                self.assertEqual(len(jumps), 5)
+                self.assertEqual(len(copy_buttons), 5)
+                # Baked initial state matches the target entry
                 tracks = [a for _, a in page.elements if a.get("id") == "project-track"]
                 self.assertEqual(len(tracks), 1)
                 self.assertEqual(tracks[0].get("data-initial-project"), expected_id)
-                self.assertEqual(getattr(page, "carousel_position", "").strip(), f"{expected_index + 1} / 4")
+                self.assertEqual(getattr(page, "carousel_position", "").strip(), f"{expected_index + 1} / 5")
                 selected_cards = [a["data-project"] for _, a in cards if "is-selected" in a.get("class", "").split()]
                 self.assertEqual(selected_cards, [expected_id])
                 pressed = [a["data-select"] for a in selectors if a.get("aria-pressed") == "true"]
@@ -269,10 +283,17 @@ class SiteTests(unittest.TestCase):
                 self.assertEqual(visible_panels, [expected_id])
                 scrollbars = [a for _, a in page.with_class("project-scrollbar")]
                 self.assertEqual(len(scrollbars), 1)
+                self.assertEqual(scrollbars[0]["max"], "4")
                 self.assertEqual(scrollbars[0]["value"], str(expected_index))
                 # Copy-link targets follow canonical paths
                 copy_paths = [a["data-copy-link"] for a in copy_buttons]
-                self.assertEqual(copy_paths, ["/", "/projects/db.html", "/projects/craft.html", "/projects/eorzea.html"])
+                self.assertEqual(copy_paths, [
+                    "/",
+                    "/projects/market.html",
+                    "/projects/db.html",
+                    "/projects/craft.html",
+                    "/projects/eorzea.html",
+                ])
                 # Title, canonical, Open Graph, and Twitter Card meta
                 self.assertEqual(getattr(page, "title", "").strip(), expected_title)
                 canonicals = [a["href"] for tag, a in page.elements if tag == "link" and a.get("rel") == "canonical"]

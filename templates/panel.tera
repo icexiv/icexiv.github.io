@@ -1,19 +1,49 @@
-<section class="project-panel" id="{{ project.panel_id }}" data-project-panel="{{ project.id }}" aria-labelledby="{{ project.heading_id }}"{% if project.id != active_id %} hidden{% endif %}>
+<section class="project-panel{% if project.is_overview %} is-overview{% endif %}" id="{{ project.panel_id }}" data-project-panel="{{ project.id }}" aria-labelledby="{{ project.heading_id }}"{% if project.id != active_id %} hidden{% endif %}>
   <div class="detail-copy page-width">
     <div class="detail-text">
+      {% if project.is_overview %}
+      <div class="overview-intro">
+        <h2 id="{{ project.heading_id }}">工具总览</h2>
+        <p>面向 FF14 玩家的开源工具集，涵盖市场查价、物品与任务图鉴、离线 AI 生产助手与跨平台启动器。</p>
+      </div>
+      <ul class="overview-grid" aria-label="全部工具">
+        {% for item in site.data.catalog.products %}
+        <li>
+          <a class="overview-card" href="{{ item.url }}" data-overview-jump="{{ item.id }}">
+            <div class="overview-card-head">
+              <span class="icon {{ item.icon }}-icon">
+                <img class="project-logo" src="{{ url(path=item.icon_path) }}" width="40" height="40" alt="">
+              </span>
+              <div class="overview-card-title">
+                <h3>{{ item.title }}{% if item.badge %} <span class="badge {{ item.badge_class }}">{{ item.badge }}</span>{% endif %}</h3>
+              </div>
+              <span class="overview-card-arrow" aria-hidden="true">→</span>
+            </div>
+            <p class="overview-card-desc">{{ item.description }}</p>
+            {% if item.tags %}
+            <ul class="overview-tags" aria-label="{{ item.title }} 特性">
+              {% for tag in item.tags %}<li>{{ tag }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
       <div class="detail-heading">
         <h2 id="{{ project.heading_id }}">{{ project.title }}{% if project.badge %} <span class="badge {{ project.badge_class }}">{{ project.badge }}</span>{% endif %}</h2>
         {% if project.action == "open" %}<a class="product-link" href="{{ project.action_url }}">{{ project.action_label }} <span class="arrow" aria-hidden="true">→</span></a>
         {% elif project.action == "download" %}{% include "download" %}{% endif %}
       </div>
       <div class="project-body">{{ project.html | safe }}</div>
+      {% endif %}
       <div class="project-share">
         <button class="project-copy-link" type="button" data-copy-link="{{ project.share_path }}" data-share-url="{{ project.share_url }}" data-project-title="{{ project.title }}" disabled>
           <svg class="copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-          <span class="copy-link-label">复制本产品链接</span>
+          <span class="copy-link-label">{% if project.is_overview %}复制首页链接{% else %}复制本产品链接{% endif %}</span>
         </button>
         <span class="copy-link-status sr-only" role="status" aria-live="polite"></span>
-        <noscript><a class="project-permalink" href="{{ project.share_path }}">本产品链接 <span class="arrow" aria-hidden="true">→</span></a></noscript>
+        <noscript><a class="project-permalink" href="{{ project.share_path }}">{% if project.is_overview %}首页链接{% else %}本产品链接{% endif %} <span class="arrow" aria-hidden="true">→</span></a></noscript>
       </div>
     </div>
   </div>

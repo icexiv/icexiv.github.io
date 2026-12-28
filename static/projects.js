@@ -8,6 +8,7 @@
   const position = document.getElementById('carousel-position');
   const pagination = document.querySelector('.project-pagination');
   const jumpButtons = [...document.querySelectorAll('[data-jump]')];
+  const overviewJumps = [...document.querySelectorAll('[data-overview-jump]')];
   const scrollbar = document.querySelector('.project-scrollbar');
   const downloadOptions = [...document.querySelectorAll('.download-options')];
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -22,10 +23,9 @@
 
     const projectIds = cards.map(card => card.dataset.project);
     const idToIndex = new Map(projectIds.map((id, index) => [id, index]));
-    const defaultId = projectIds[0];
 
     function canonicalPathFor(id) {
-      return id === defaultId ? '/' : `/projects/${id}.html`;
+      return id === 'index' ? '/' : `/projects/${id}.html`;
     }
 
     function resolveProjectFromPathname(pathname) {
@@ -36,9 +36,11 @@
         return null;
       }
       const normalized = decoded.normalize('NFC').replace(/\/+$/, '').toLowerCase();
-      if (normalized === '' || normalized === '/index.html') return 0;
+      if (normalized === '' || normalized === '/index.html') {
+        return idToIndex.has('index') ? idToIndex.get('index') : 0;
+      }
       const match = /^\/projects\/([a-z][a-z0-9-]*)\.html$/.exec(normalized);
-      if (match && idToIndex.has(match[1])) return idToIndex.get(match[1]);
+      if (match && match[1] !== 'index' && idToIndex.has(match[1])) return idToIndex.get(match[1]);
       return null;
     }
 
@@ -188,6 +190,22 @@
           event.preventDefault();
           choose(target);
           jumpButtons[selected].focus({ preventScroll: true });
+        }
+      });
+    });
+
+    overviewJumps.forEach(link => {
+      link.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const target = idToIndex.get(link.dataset.overviewJump);
+        if (target === undefined) return;
+        event.preventDefault();
+        choose(target);
+        const panel = panels[selected];
+        if (panel && typeof panel.getBoundingClientRect === 'function' && typeof panel.scrollIntoView === 'function') {
+          if (panel.getBoundingClientRect().top < 0) {
+            panel.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
+          }
         }
       });
     });

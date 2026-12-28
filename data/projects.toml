@@ -1,8 +1,19 @@
 [[projects]]
+id = "index"
+kind = "overview"
+page = "index.md"
+icon = "home"
+title = "总览"
+nav_title = "总览"
+description = "Market 市场查价、DB 物品与任务图鉴、Craft Helper 离线 AI 生产助手与 Eorzea 国服启动器。"
+note = "选择卡片或下方入口查看各工具详情"
+
+[[projects]]
 id = "market"
 page = "projects/market.md"
 icon = "market"
 description = "更现代、干净的 FF14 市场查价网站，提供挂单与成交分布、NPC 参考价、配方成本估算与个人收藏行情。"
+tags = ["跨服挂单与成交分布", "NPC 参考价线", "配方成本估算"]
 repo = "https://github.com/icexiv/icexiv-market"
 repo_name = "icexiv-market"
 action = "open"
@@ -19,6 +30,7 @@ id = "db"
 page = "projects/db.md"
 icon = "db"
 description = "国服物品与任务图鉴，支持交互式任务星图、商店兑换与游戏地图定位、WebGPU 三维试穿与乐谱试听。"
+tags = ["51,200+ 物品", "交互任务星图", "WebGPU 三维试穿"]
 repo = "https://github.com/icexiv/icexiv-db"
 repo_name = "icexiv-db"
 action = "open"
@@ -35,6 +47,7 @@ page = "projects/craft.md"
 icon = "craft"
 nav_title = "Craft Helper"
 description = "纯外置、零注入的 FF14 离线 AI 生产制作助手（Rust + egui），内置 959 KB RL 模型与游戏内轻浮层。"
+tags = ["纯外置零注入", "959 KB 离线 RL 模型", "游戏内轻浮层"]
 repo = "https://github.com/icexiv/icexiv-craft"
 repo_name = "icexiv-craft"
 action = "download"
@@ -53,6 +66,7 @@ id = "eorzea"
 page = "projects/eorzea.md"
 icon = "eorzea"
 description = "使用 Rust 编写的 FFXIV 国服启动器，支持 Windows / Linux / macOS 跨平台运行、多账号管理与 Dalamud 插件框架。"
+tags = ["Rust 跨平台启动器", "多账号管理", "Dalamud 插件框架"]
 badge = "实验"
 badge_class = "experimental"
 repo = "https://github.com/icexiv/eorzea"

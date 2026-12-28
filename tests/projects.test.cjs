@@ -70,7 +70,8 @@ class Element {
 }
 
 const PROJECTS = [
-  { id: 'market', title: 'Market', pageTitle: 'IceXIV · FF14 工具集', sharePath: '/', shareUrl: 'https://icexiv.top/' },
+  { id: 'index', title: '总览', pageTitle: 'IceXIV · FF14 工具集', sharePath: '/', shareUrl: 'https://icexiv.top/' },
+  { id: 'market', title: 'Market', pageTitle: 'Market · IceXIV', sharePath: '/projects/market.html', shareUrl: 'https://icexiv.top/projects/market.html' },
   { id: 'db', title: 'DB', pageTitle: 'DB · IceXIV', sharePath: '/projects/db.html', shareUrl: 'https://icexiv.top/projects/db.html' },
   { id: 'craft', title: 'icexiv-craft-helper', pageTitle: 'icexiv-craft-helper · IceXIV', sharePath: '/projects/craft.html', shareUrl: 'https://icexiv.top/projects/craft.html' },
   { id: 'eorzea', title: 'Eorzea', pageTitle: 'Eorzea · IceXIV', sharePath: '/projects/eorzea.html', shareUrl: 'https://icexiv.top/projects/eorzea.html' },
@@ -78,7 +79,7 @@ const PROJECTS = [
 
 function createHarness({
   url = 'https://icexiv.top/',
-  initialProject = 'market',
+  initialProject = 'index',
   initialTitle = 'IceXIV · FF14 工具集',
   withCarousel = true,
   clipboard = null,
@@ -142,9 +143,15 @@ function createHarness({
     attrs: p.id === initialProject ? { 'aria-current': 'true' } : {},
   })) : [];
 
+  const overviewJumps = withCarousel ? PROJECTS.slice(1).map(p => new Element('a', {
+    dataset: { overviewJump: p.id },
+    textContent: p.title,
+    attrs: { href: p.sharePath },
+  })) : [];
+
   const previous = withCarousel ? new Element('button') : null;
   const next = withCarousel ? new Element('button') : null;
-  const position = withCarousel ? new Element('output', { textContent: '1 / 4' }) : null;
+  const position = withCarousel ? new Element('output', { textContent: '1 / 5' }) : null;
   const pagination = withCarousel ? new Element('nav') : null;
   const scrollbar = withCarousel ? new Element('input') : null;
 
@@ -154,7 +161,10 @@ function createHarness({
       classes: ['project-copy-link'],
       dataset: { copyLink: p.sharePath, shareUrl: p.shareUrl, projectTitle: p.title },
     });
-    const label = new Element('span', { classes: ['copy-link-label'], textContent: '复制本产品链接' });
+    const label = new Element('span', {
+      classes: ['copy-link-label'],
+      textContent: p.id === 'index' ? '复制首页链接' : '复制本产品链接',
+    });
     const status = new Element('span', { classes: ['copy-link-status'] });
     button.appendChild(label);
     wrapper.appendChild(button);
@@ -202,6 +212,7 @@ function createHarness({
       if (selector === '[data-select]') return selectors;
       if (selector === '[data-project-panel]') return panels;
       if (selector === '[data-jump]') return jumpButtons;
+      if (selector === '[data-overview-jump]') return overviewJumps;
       if (selector === '.download-options') return [];
       if (selector === '.visual-stage') return [];
       if (selector === '.screen') return [];
@@ -247,6 +258,7 @@ function createHarness({
     selectors,
     panels,
     jumpButtons,
+    overviewJumps,
     previous,
     next,
     position,
@@ -263,24 +275,27 @@ function createHarness({
 
 test('maps pathname to project id on cold load without extra history writes for canonical URLs', () => {
   const cases = [
-    ['https://icexiv.top/', 'market', 'IceXIV · FF14 工具集'],
-    ['https://icexiv.top/projects/db.html', 'db', 'DB · IceXIV'],
-    ['https://icexiv.top/projects/craft.html', 'craft', 'icexiv-craft-helper · IceXIV'],
-    ['https://icexiv.top/projects/eorzea.html', 'eorzea', 'Eorzea · IceXIV'],
+    ['https://icexiv.top/', 'index', 'IceXIV · FF14 工具集', '1 / 5'],
+    ['https://icexiv.top/projects/market.html', 'market', 'Market · IceXIV', '2 / 5'],
+    ['https://icexiv.top/projects/db.html', 'db', 'DB · IceXIV', '3 / 5'],
+    ['https://icexiv.top/projects/craft.html', 'craft', 'icexiv-craft-helper · IceXIV', '4 / 5'],
+    ['https://icexiv.top/projects/eorzea.html', 'eorzea', 'Eorzea · IceXIV', '5 / 5'],
   ];
-  for (const [url, expectedId, expectedTitle] of cases) {
+  for (const [url, expectedId, expectedTitle, expectedPos] of cases) {
     const h = createHarness({ url, initialProject: expectedId, initialTitle: expectedTitle });
     assert.equal(h.activeId(), expectedId);
     assert.equal(h.document.title, expectedTitle);
+    assert.equal(h.position.textContent, expectedPos);
+    assert.equal(h.scrollbar.max, '4');
     assert.equal(h.historyCalls.length, 0, `expected no history write for canonical ${url}`);
   }
 });
 
-test('normalizes /projects/market.html, /index.html, uppercase, and trailing slashes with replaceState', () => {
+test('normalizes /index.html, uppercase, and trailing slashes with replaceState', () => {
   const cases = [
-    ['https://icexiv.top/projects/market.html', 'market', '/'],
-    ['https://icexiv.top/index.html', 'market', '/'],
-    ['https://icexiv.top/INDEX.HTML/', 'market', '/'],
+    ['https://icexiv.top/index.html', 'index', '/'],
+    ['https://icexiv.top/INDEX.HTML/', 'index', '/'],
+    ['https://icexiv.top/projects/MARKET.HTML', 'market', '/projects/market.html'],
     ['https://icexiv.top/projects/DB.HTML', 'db', '/projects/db.html'],
     ['https://icexiv.top/Projects/Craft.html/', 'craft', '/projects/craft.html'],
     ['https://icexiv.top/PROJECTS/EORZEA.HTML///', 'eorzea', '/projects/eorzea.html'],
@@ -294,9 +309,10 @@ test('normalizes /projects/market.html, /index.html, uppercase, and trailing sla
   }
 });
 
-test('unknown paths and malformed percent-encoding fall back to index 0 without throwing', () => {
+test('unknown paths and malformed percent-encoding fall back to index without throwing', () => {
   const badUrls = [
     'https://icexiv.top/unknown',
+    'https://icexiv.top/projects/index.html',
     'https://icexiv.top/projects/missing.html',
     'https://icexiv.top/projects/craft',
     'https://icexiv.top/projects/craft.html/extra',
@@ -304,37 +320,54 @@ test('unknown paths and malformed percent-encoding fall back to index 0 without 
   ];
   for (const url of badUrls) {
     const h = createHarness({ url });
-    assert.equal(h.activeId(), 'market');
+    assert.equal(h.activeId(), 'index');
     assert.equal(h.historyCalls.length, 0);
   }
 });
 
-test('clicking tabs uses pushState with canonical mapping and syncs document.title', () => {
+test('clicking tabs and overview entries uses pushState with canonical mapping and syncs document.title', () => {
   const h = createHarness({ url: 'https://icexiv.top/' });
-  h.selectors[2].dispatch('click');
-  assert.equal(h.activeId(), 'craft');
-  assert.equal(h.location.pathname, '/projects/craft.html');
-  assert.equal(h.document.title, 'icexiv-craft-helper · IceXIV');
+  // Clicking overview card switches to market with pushState
+  let prevented = false;
+  h.overviewJumps[0].dispatch('click', { button: 0, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(h.activeId(), 'market');
+  assert.equal(h.location.pathname, '/projects/market.html');
+  assert.equal(h.document.title, 'Market · IceXIV');
   assert.equal(h.historyCalls.length, 1);
   assert.equal(h.historyCalls[0].method, 'pushState');
 
-  // Clicking already-selected tab does not write history
-  h.selectors[2].dispatch('click');
-  h.jumpButtons[2].dispatch('click');
+  // Modifier click on overview card does not intercept native link navigation
+  let modPrevented = false;
+  h.overviewJumps[1].dispatch('click', { button: 0, ctrlKey: true, preventDefault() { modPrevented = true; } });
+  assert.equal(modPrevented, false);
+  assert.equal(h.activeId(), 'market');
   assert.equal(h.historyCalls.length, 1);
 
-  // Switching back to market maps to /
-  h.jumpButtons[0].dispatch('click');
-  assert.equal(h.activeId(), 'market');
-  assert.equal(h.location.pathname, '/');
-  assert.equal(h.document.title, 'IceXIV · FF14 工具集');
+  h.selectors[3].dispatch('click');
+  assert.equal(h.activeId(), 'craft');
+  assert.equal(h.location.pathname, '/projects/craft.html');
+  assert.equal(h.document.title, 'icexiv-craft-helper · IceXIV');
   assert.equal(h.historyCalls.length, 2);
   assert.equal(h.historyCalls[1].method, 'pushState');
+
+  // Clicking already-selected tab does not write history
+  h.selectors[3].dispatch('click');
+  h.jumpButtons[3].dispatch('click');
+  assert.equal(h.historyCalls.length, 2);
+
+  // Switching back to index maps to /
+  h.jumpButtons[0].dispatch('click');
+  assert.equal(h.activeId(), 'index');
+  assert.equal(h.location.pathname, '/');
+  assert.equal(h.document.title, 'IceXIV · FF14 工具集');
+  assert.equal(h.historyCalls.length, 3);
+  assert.equal(h.historyCalls[2].method, 'pushState');
 });
 
 test('preserves unrelated query parameters and hash without adding ?tab=', () => {
   const h = createHarness({ url: 'https://icexiv.top/?utm_source=wechat&from=singlemessage#top' });
-  h.selectors[1].dispatch('click');
+  h.selectors[2].dispatch('click');
   assert.equal(h.location.pathname, '/projects/db.html');
   assert.equal(h.location.search, '?utm_source=wechat&from=singlemessage');
   assert.equal(h.location.hash, '#top');
@@ -351,7 +384,7 @@ test('scrollbar scrub and scroll snap use replaceState; popstate never writes hi
 
   // Scrollbar drag -> scrub + finishScrubbing -> replaceState
   h.scrollbar.dispatch('pointerdown');
-  h.scrollbar.value = '2';
+  h.scrollbar.value = '3';
   h.scrollbar.dispatch('input');
   assert.equal(h.activeId(), 'craft');
   assert.equal(h.historyCalls.length, 0);
@@ -362,7 +395,7 @@ test('scrollbar scrub and scroll snap use replaceState; popstate never writes hi
 
   // Manual scroll snap -> replaceState
   h.track.dispatch('touchstart');
-  const eorzeaCard = h.cards[3];
+  const eorzeaCard = h.cards[4];
   h.track.scrollLeft = eorzeaCard.offsetLeft + eorzeaCard.offsetWidth / 2 - h.track.clientWidth / 2;
   h.track.dispatch('scrollend');
   assert.equal(h.activeId(), 'eorzea');
@@ -371,15 +404,15 @@ test('scrollbar scrub and scroll snap use replaceState; popstate never writes hi
   assert.equal(h.location.pathname, '/projects/eorzea.html');
 
   // Browser back/forward (popstate) -> updates UI & title without touching history
-  h.location.setHref('https://icexiv.top/projects/db.html');
+  h.location.setHref('https://icexiv.top/projects/market.html');
   h.window.dispatch('popstate');
-  assert.equal(h.activeId(), 'db');
-  assert.equal(h.document.title, 'DB · IceXIV');
+  assert.equal(h.activeId(), 'market');
+  assert.equal(h.document.title, 'Market · IceXIV');
   assert.equal(h.historyCalls.length, 2);
 
   h.location.setHref('https://icexiv.top/');
   h.window.dispatch('popstate');
-  assert.equal(h.activeId(), 'market');
+  assert.equal(h.activeId(), 'index');
   assert.equal(h.document.title, 'IceXIV · FF14 工具集');
   assert.equal(h.historyCalls.length, 2);
 });
@@ -408,9 +441,17 @@ test('copy-link button copies canonical URL via clipboard API and falls back to 
   assert.equal(h.copyButtons[0].dataset.copied, 'true');
   assert.equal(h.copyButtons[0]._label.textContent, '已复制链接');
 
-  h.copyButtons[2].dispatch('click');
+  h.copyButtons[1].dispatch('click');
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(copied, ['https://icexiv.top/', 'https://icexiv.top/projects/craft.html']);
+  assert.deepEqual(copied, ['https://icexiv.top/', 'https://icexiv.top/projects/market.html']);
+
+  h.copyButtons[3].dispatch('click');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(copied, [
+    'https://icexiv.top/',
+    'https://icexiv.top/projects/market.html',
+    'https://icexiv.top/projects/craft.html',
+  ]);
 
   // Fallback when navigator.clipboard is unavailable
   const fallbackValues = [];
@@ -425,8 +466,8 @@ test('copy-link button copies canonical URL via clipboard API and falls back to 
       return false;
     },
   });
-  hFallback.copyButtons[1].dispatch('click');
+  hFallback.copyButtons[2].dispatch('click');
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(fallbackValues, ['https://icexiv.github.io/projects/db.html']);
-  assert.equal(hFallback.copyButtons[1].dataset.copied, 'true');
+  assert.equal(hFallback.copyButtons[2].dataset.copied, 'true');
 });

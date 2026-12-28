@@ -16,6 +16,8 @@ ICON_FILES = {
     "eorzea": "logos/eorzea.png",
 }
 
+BUILTIN_ICONS = {"home"}
+
 DEFAULT_DOWNLOAD_PLATFORMS = ["windows-x86_64", "linux-x86_64", "macos-aarch64"]
 
 DEFAULT_ORIGINS = {
@@ -59,37 +61,50 @@ def catalog(request, target="global"):
     default_source = "tos" if target == "cn" else "github"
     if not entries:
         raise ValueError("projects must not be empty")
-    cards, navigation, panels = [], [], []
+    cards, navigation, panels, products = [], [], [], []
     seen = set()
-    for index, entry in enumerate(entries):
+    for entry in entries:
         key = entry["id"]
         if not re.fullmatch(r"[a-z][a-z0-9-]*", key) or key in seen:
             raise ValueError(f"invalid or duplicate project id: {key}")
         seen.add(key)
-        source = entry["page"]
-        if source not in pages:
-            raise ValueError(f"missing project page: {source}")
-        page = pages[source]
-        if page["attrs"].get("template") != "project":
-            raise ValueError(f"project page must use the project template: {source}")
-        if entry["icon"] not in ICON_FILES:
-            raise ValueError(f"unknown project icon: {entry['icon']}")
-        is_default = index == 0
-        page_url = page["route"]["url"]
-        share_path = "/" if is_default else page_url
+        is_overview = entry.get("kind") == "overview" or key == "index"
+        icon = entry["icon"]
+        if icon not in ICON_FILES and icon not in BUILTIN_ICONS:
+            raise ValueError(f"unknown project icon: {icon}")
+        if is_overview:
+            source = entry.get("page", "index.md")
+            page = pages.get(source)
+            title = entry.get("title", "总览")
+            page_url = "/"
+            page_title = home_title
+            body_html = embedded_html(page["html"], page_url) if page and page.get("html") else ""
+        else:
+            source = entry["page"]
+            if source not in pages:
+                raise ValueError(f"missing project page: {source}")
+            page = pages[source]
+            if page["attrs"].get("template") != "project":
+                raise ValueError(f"project page must use the project template: {source}")
+            title = page["title"]
+            page_url = page["route"]["url"]
+            page_title = f"{title} · IceXIV"
+            body_html = embedded_html(page["html"], page_url)
+        share_path = page_url
         og_image_path = f"og/{key}.png"
         common = dict(
             entry,
-            title=page["title"],
-            nav_title=entry.get("nav_title", page["title"]),
-            page_title=home_title if is_default else f"{page['title']} · IceXIV",
+            is_overview=is_overview,
+            title=title,
+            nav_title=entry.get("nav_title", title),
+            page_title=page_title,
             url=page_url,
             share_path=share_path,
             share_url=f"{origin}{share_path}",
             og_image_path=og_image_path,
             og_image=f"{origin}/{og_image_path}",
-            icon_path=ICON_FILES[entry["icon"]],
-            active=is_default,
+            icon_path=ICON_FILES.get(icon, ""),
+            tags=list(entry.get("tags", [])),
             panel_id=f"project-{key}",
             heading_id=f"{key}-heading",
         )
@@ -108,18 +123,23 @@ def catalog(request, target="global"):
             common["download_platforms"] = entry.get("download_platforms", list(DEFAULT_DOWNLOAD_PLATFORMS))
             common["download_releases_url"] = entry.get("download_releases_url", "")
         cards.append(common)
+        if not is_overview:
+            products.append(common)
         navigation.append({
             "id": common["id"],
             "title": common["nav_title"],
-            "active": common["active"],
+            "icon": common["icon"],
+            "is_overview": is_overview,
             "panel_id": common["panel_id"],
         })
-        panels.append(dict(common, html=embedded_html(page["html"], page_url)))
+        panels.append(dict(common, html=body_html))
     return {"cards": cards, "navigation": navigation, "panels": panels,
-            "count": len(cards), "max": len(cards) - 1}
+            "products": products, "count": len(cards), "max": len(cards) - 1}
 
 
-def og_image_alt(title):
+def og_image_alt(title, is_overview=False):
+    if is_overview:
+        return f"{title}总览预览卡片"
     if title.lower().startswith("icexiv"):
         return f"{title} 产品预览卡片"
     return f"icexiv {title} 产品预览卡片"
@@ -132,7 +152,12 @@ def pages_meta(request, catalog_data, target="global"):
     pages_by_path = {page["route"]["path"]: page for page in request["pages"]}
     home_page = pages_by_path.get("index.md")
     home_title = home_page["title"] if home_page and home_page.get("title") else HOME_TITLE
-    default_card = catalog_data["cards"][0]
+
+    overview_pair = next(
+        ((idx, card) for idx, card in enumerate(catalog_data["cards"]) if card["is_overview"]),
+        (0, catalog_data["cards"][0]),
+    )
+    overview_index, overview_card = overview_pair
 
     home_meta = {
         "title": home_title,
@@ -141,11 +166,11 @@ def pages_meta(request, catalog_data, target="global"):
         "og_title": home_title,
         "og_description": HOME_DESCRIPTION,
         "og_url": f"{origin}/",
-        "og_image": default_card["og_image"],
-        "og_image_alt": og_image_alt(default_card["title"]),
-        "active_index": 0,
-        "active_id": default_card["id"],
-        "active_nav_title": default_card["nav_title"],
+        "og_image": overview_card["og_image"],
+        "og_image_alt": og_image_alt(home_title, is_overview=overview_card["is_overview"]),
+        "active_index": overview_index,
+        "active_id": overview_card["id"],
+        "active_nav_title": overview_card["nav_title"],
     }
 
     meta = {"default": home_meta, "/": home_meta, "/index.html": home_meta}
@@ -153,9 +178,10 @@ def pages_meta(request, catalog_data, target="global"):
         meta[home_page["route"]["url"]] = home_meta
 
     for index, card in enumerate(catalog_data["cards"]):
-        is_default = index == 0
+        if card["is_overview"]:
+            continue
         product_title = f"{card['title']} · IceXIV"
-        canonical_url = f"{origin}/" if is_default else f"{origin}{card['url']}"
+        canonical_url = f"{origin}{card['url']}"
         product_meta = {
             "title": product_title,
             "description": card["description"],
