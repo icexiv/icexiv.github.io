@@ -17,6 +17,7 @@
   function initializeCarousel() {
     let selected = 0;
     let programmaticSelection = null;
+    let userScrolling = false;
     let scrubbing = false;
 
     if (!track || cards.length === 0 || selectors.length !== panels.length) return;
@@ -69,21 +70,68 @@
     }
 
     let indicatorFrame = null;
-    function railBounds() {
-      const first = cards[0].offsetLeft + cards[0].offsetWidth / 2 - track.clientWidth / 2;
+    function syncEdgeSpace() {
+      const firstCard = cards[0];
       const lastCard = cards[cards.length - 1];
-      const last = lastCard.offsetLeft + lastCard.offsetWidth / 2 - track.clientWidth / 2;
-      return { first, last };
+      track.style.setProperty('--edge-start', `${Math.max(6, (track.clientWidth - firstCard.offsetWidth) / 2)}px`);
+      track.style.setProperty('--edge-end', `${Math.max(6, (track.clientWidth - lastCard.offsetWidth) / 2)}px`);
+    }
+
+    function cardCenterLeft(card) {
+      return card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2;
+    }
+
+    function indexFromScrollLeft(scrollLeft) {
+      const centers = cards.map(cardCenterLeft);
+      if (centers.length <= 1) return 0;
+      if (scrollLeft <= centers[0]) return 0;
+      const last = centers.length - 1;
+      if (scrollLeft >= centers[last]) return last;
+      for (let i = 0; i < last; i++) {
+        const a = centers[i];
+        const b = centers[i + 1];
+        if (scrollLeft <= b) {
+          return b > a ? i + (scrollLeft - a) / (b - a) : i;
+        }
+      }
+      return last;
+    }
+
+    function scrollLeftFromIndex(value) {
+      const centers = cards.map(cardCenterLeft);
+      if (centers.length <= 1) return centers[0] || 0;
+      const clamped = Math.max(0, Math.min(centers.length - 1, value));
+      const low = Math.floor(clamped);
+      const high = Math.min(centers.length - 1, Math.ceil(clamped));
+      const t = clamped - low;
+      return centers[low] + t * (centers[high] - centers[low]);
+    }
+
+    function thumbMetricsForIndex(value) {
+      if (jumpButtons.length === cards.length && jumpButtons.every(btn => btn.offsetWidth > 0)) {
+        const clamped = Math.max(0, Math.min(jumpButtons.length - 1, value));
+        const low = Math.floor(clamped);
+        const high = Math.min(jumpButtons.length - 1, Math.ceil(clamped));
+        const t = clamped - low;
+        const a = jumpButtons[low];
+        const b = jumpButtons[high];
+        return {
+          left: a.offsetLeft + t * (b.offsetLeft - a.offsetLeft),
+          width: a.offsetWidth + t * (b.offsetWidth - a.offsetWidth),
+        };
+      }
+      const width = pagination.clientWidth / cards.length;
+      return { left: value * width, width };
     }
 
     function updateIndicator() {
       indicatorFrame = null;
       if (!pagination) return;
-      const { first, last } = railBounds();
-      const progress = last > first ? Math.max(0, Math.min(1, (track.scrollLeft - first) / (last - first))) : 0;
-      const index = progress * (cards.length - 1);
+      const index = scrubbing && scrollbar ? Math.max(0, Math.min(cards.length - 1, Number(scrollbar.value))) : indexFromScrollLeft(track.scrollLeft);
+      const { left, width } = thumbMetricsForIndex(index);
       pagination.style.setProperty('--indicator-index', String(index));
-      pagination.style.setProperty('--thumb-width', `${pagination.clientWidth / cards.length}px`);
+      pagination.style.setProperty('--thumb-left', `${left}px`);
+      pagination.style.setProperty('--thumb-width', `${width}px`);
       if (scrollbar) {
         if (!scrubbing) scrollbar.value = String(index);
         scrollbar.setAttribute('aria-valuetext', selectors[Math.round(index)].textContent.trim());
@@ -106,10 +154,10 @@
     };
 
     function centerSelected(animate) {
+      syncEdgeSpace();
       const card = cards[selected];
-      track.style.setProperty('--edge-space', `${Math.max(6, (track.clientWidth - card.offsetWidth) / 2)}px`);
       // 以布局位置居中，不让相邻卡片的透视/缩放影响滚动目标。
-      const left = card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2;
+      const left = cardCenterLeft(card);
       if (Math.abs(left - track.scrollLeft) < 1) { programmaticSelection = null; queueIndicator(); return; }
       programmaticSelection = selected;
       track.scrollTo({ left, behavior: animate && !reducedMotion.matches ? 'smooth' : 'instant' });
@@ -145,6 +193,7 @@
 
     function choose(index, { scroll = true, focus = false, animate = true, historyMode = 'push' } = {}) {
       if (scrubbing) stopScrubbing();
+      userScrolling = false;
       const prev = selected;
       updateSelection(index);
       if (scroll) {
@@ -224,11 +273,10 @@
 
     function scrub() {
       if (!scrubbing) beginScrubbing();
-      const target = Math.round(Number(scrollbar.value));
+      const value = Number(scrollbar.value);
+      const target = Math.round(value);
       if (target !== selected) updateSelection(target);
-      const { first, last } = railBounds();
-      const progress = Number(scrollbar.value) / Math.max(1, cards.length - 1);
-      track.scrollTo({ left: first + progress * (last - first), behavior: 'instant' });
+      track.scrollTo({ left: scrollLeftFromIndex(value), behavior: 'instant' });
       queueIndicator();
     }
 
@@ -267,13 +315,14 @@
     function selectCenteredCard() {
       if (scrubbing) return;
       const center = track.scrollLeft + track.clientWidth / 2;
-      // 被焦点或尺寸变化中断的平滑滚动，不应覆盖用户刚选中的项目。
-      if (programmaticSelection !== null) {
+      // 非用户手动滑动（程序滚动或窗口缩放引起的重排）不应覆盖当前选中的项目。
+      if (!userScrolling || programmaticSelection !== null) {
         const target = cards[selected];
         if (Math.abs(target.offsetLeft + target.offsetWidth / 2 - center) >= 1) centerSelected(false);
         else programmaticSelection = null;
         return;
       }
+      userScrolling = false;
       let closest = selected;
       let distance = Infinity;
       cards.forEach((card, index) => {
@@ -284,7 +333,10 @@
     }
 
     for (const event of ['pointerdown', 'touchstart', 'wheel']) {
-      track.addEventListener(event, () => { programmaticSelection = null; }, { passive: true });
+      track.addEventListener(event, () => {
+        programmaticSelection = null;
+        userScrolling = true;
+      }, { passive: true });
     }
 
     if ('onscrollend' in track) {
@@ -300,7 +352,7 @@
     if ('ResizeObserver' in window) {
       new ResizeObserver(() => {
         if (scrubbing) {
-          track.style.setProperty('--edge-space', `${Math.max(6, (track.clientWidth - cards[selected].offsetWidth) / 2)}px`);
+          syncEdgeSpace();
           scrub();
         } else centerSelected(false);
       }).observe(track, { box: 'border-box' });

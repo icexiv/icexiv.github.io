@@ -120,8 +120,14 @@ function createHarness({
       classes: p.id === initialProject ? ['project-card', 'is-selected'] : ['project-card'],
       dataset: { project: p.id, pageTitle: p.pageTitle },
     });
-    el.offsetLeft = 100 + i * 312;
-    el.offsetWidth = 376;
+    if (p.id === 'index') {
+      el.classList.add('is-overview');
+      el.offsetLeft = 392;
+      el.offsetWidth = 216;
+    } else {
+      el.offsetLeft = 544 + (i - 1) * 312;
+      el.offsetWidth = 376;
+    }
     return el;
   }) : [];
 
@@ -137,11 +143,21 @@ function createHarness({
     return el;
   }) : [];
 
-  const jumpButtons = withCarousel ? PROJECTS.map(p => new Element('button', {
-    dataset: { jump: p.id },
-    textContent: p.title,
-    attrs: p.id === initialProject ? { 'aria-current': 'true' } : {},
-  })) : [];
+  const jumpButtons = withCarousel ? PROJECTS.map((p, i) => {
+    const btn = new Element('button', {
+      dataset: { jump: p.id },
+      textContent: p.title,
+      attrs: p.id === initialProject ? { 'aria-current': 'true' } : {},
+    });
+    if (p.id === 'index') {
+      btn.offsetLeft = 0;
+      btn.offsetWidth = 42;
+    } else {
+      btn.offsetLeft = 42 + (i - 1) * 114.5;
+      btn.offsetWidth = 114.5;
+    }
+    return btn;
+  }) : [];
 
   const overviewJumps = withCarousel ? PROJECTS.slice(1).map(p => new Element('a', {
     dataset: { overviewJump: p.id },
@@ -240,7 +256,7 @@ function createHarness({
     document,
     navigator: navigatorObj,
     URL,
-    requestAnimationFrame: fn => { fn(); return 1; },
+    requestAnimationFrame: fn => { fn(); return null; },
     cancelAnimationFrame() {},
     setTimeout: (fn) => { return 1; },
     clearTimeout() {},
@@ -262,6 +278,7 @@ function createHarness({
     previous,
     next,
     position,
+    pagination,
     scrollbar,
     copyButtons,
     createdElements,
@@ -415,6 +432,34 @@ test('scrollbar scrub and scroll snap use replaceState; popstate never writes hi
   assert.equal(h.activeId(), 'index');
   assert.equal(h.document.title, 'IceXIV · FF14 工具集');
   assert.equal(h.historyCalls.length, 2);
+});
+
+test('centers variable-width overview card and aligns rail thumb to icon-only Home tab', () => {
+  const h = createHarness({ url: 'https://icexiv.top/' });
+  assert.equal(h.track.style.props['--edge-start'], '392px');
+  assert.equal(h.track.style.props['--edge-end'], '312px');
+  assert.equal(h.pagination.style.props['--thumb-left'], '0px');
+  assert.equal(h.pagination.style.props['--thumb-width'], '42px');
+
+  h.jumpButtons[1].dispatch('click');
+  assert.equal(h.activeId(), 'market');
+  assert.equal(h.pagination.style.props['--thumb-left'], '42px');
+  assert.equal(h.pagination.style.props['--thumb-width'], '114.5px');
+
+  // Midpoint scrub between index (0) and market (1) interpolates both scrollLeft and thumb geometry
+  h.scrollbar.dispatch('pointerdown');
+  h.scrollbar.value = '0.5';
+  h.scrollbar.dispatch('input');
+  assert.equal(h.pagination.style.props['--thumb-left'], '21px');
+  assert.equal(h.pagination.style.props['--thumb-width'], '78.25px');
+  h.scrollbar.dispatch('change');
+  // Reflow/resize scrollend without user scroll gesture keeps current selection centered
+  h.jumpButtons[0].dispatch('click');
+  assert.equal(h.activeId(), 'index');
+  h.track.scrollLeft = 232;
+  h.track.dispatch('scrollend');
+  assert.equal(h.activeId(), 'index');
+  assert.equal(h.track.scrollLeft, 0);
 });
 
 test('does nothing to history or title when carousel is absent', () => {
