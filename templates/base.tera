@@ -1,18 +1,35 @@
-<!doctype html>
+{% set meta = site.data.pages_meta | get(key=page.route.url, default=site.data.pages_meta.default) %}<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="IceXIV · FF14 工具集：Market 市场查价、DB 物品与任务图鉴、icexiv-craft-helper 离线 AI 生产制作助手、Eorzea 跨平台国服启动器。">
+    <meta name="description" content="{{ meta.description }}">
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0e1217" media="(prefers-color-scheme: dark)">
-    <title>{{ page.title }}</title>
+    <title>{{ meta.title }}</title>
+    <link rel="canonical" href="{{ meta.canonical }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="IceXIV">
+    <meta property="og:locale" content="zh_CN">
+    <meta property="og:title" content="{{ meta.og_title }}">
+    <meta property="og:description" content="{{ meta.og_description }}">
+    <meta property="og:url" content="{{ meta.og_url }}">
+    <meta property="og:image" content="{{ meta.og_image }}">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="{{ meta.og_image_alt }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ meta.og_title }}">
+    <meta name="twitter:description" content="{{ meta.og_description }}">
+    <meta name="twitter:image" content="{{ meta.og_image }}">
+    <meta name="twitter:image:alt" content="{{ meta.og_image_alt }}">
     <link rel="icon" href="{{ url(path='logo.svg') }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ url(path='style.css') }}?rev={{ site.data.revisions['style.css'] }}">
     <script src="{{ url(path='projects.js') }}?rev={{ site.data.revisions['projects.js'] }}" defer></script>
     <script src="{{ url(path='downloads.js') }}?rev={{ site.data.revisions['downloads.js'] }}" defer></script>
     {% if site.data.deployment.target == "cn" %}<script src="/_analytics/tracker.js" defer referrerpolicy="no-referrer"></script>{% endif %}
-    <noscript><style>.project-panel[hidden] { display: block !important; } .carousel-controls, .project-pagination { display: none; } .project-track { gap: 16px; } .project-card { transform: none !important; margin-left: 0 !important; }</style></noscript>
+    <noscript><style>.project-panel[hidden] { display: block !important; } .carousel-controls, .project-pagination, .project-copy-link { display: none; } .project-track { gap: 16px; } .project-card { transform: none !important; margin-left: 0 !important; }</style></noscript>
   </head>
   <body>
     <div class="site">

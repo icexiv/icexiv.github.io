@@ -1,4 +1,4 @@
-<section class="project-panel" id="{{ project.panel_id }}" data-project-panel="{{ project.id }}" aria-labelledby="{{ project.heading_id }}"{% if not standalone and not project.active %} hidden{% endif %}>
+<section class="project-panel" id="{{ project.panel_id }}" data-project-panel="{{ project.id }}" aria-labelledby="{{ project.heading_id }}"{% if project.id != active_id %} hidden{% endif %}>
   <div class="detail-copy page-width">
     <div class="detail-text">
       <div class="detail-heading">
@@ -7,7 +7,14 @@
         {% elif project.action == "download" %}{% include "download" %}{% endif %}
       </div>
       <div class="project-body">{{ project.html | safe }}</div>
-      {% if not standalone %}<a class="project-permalink" href="{{ project.url }}">独立页面 <span class="arrow" aria-hidden="true">→</span></a>{% endif %}
+      <div class="project-share">
+        <button class="project-copy-link" type="button" data-copy-link="{{ project.share_path }}" data-share-url="{{ project.share_url }}" data-project-title="{{ project.title }}" disabled>
+          <svg class="copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span class="copy-link-label">复制本产品链接</span>
+        </button>
+        <span class="copy-link-status sr-only" role="status" aria-live="polite"></span>
+        <noscript><a class="project-permalink" href="{{ project.share_path }}">本产品链接 <span class="arrow" aria-hidden="true">→</span></a></noscript>
+      </div>
     </div>
   </div>
   {% if project.empty_preview %}

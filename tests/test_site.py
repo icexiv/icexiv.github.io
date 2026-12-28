@@ -37,6 +37,15 @@ class Page(HTMLParser):
         if tag not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}:
             self.stack.append((tag, attrs))
 
+    def handle_data(self, data):
+        if not self.stack:
+            return
+        tag, attrs = self.stack[-1]
+        if tag == "title":
+            self.title = getattr(self, "title", "") + data
+        elif tag == "output" and attrs.get("id") == "carousel-position":
+            self.carousel_position = getattr(self, "carousel_position", "") + data
+
     def handle_endtag(self, tag):
         if tag == "a":
             self.anchor_depth -= 1
@@ -72,7 +81,8 @@ class SiteTests(unittest.TestCase):
                 if value and not is_origin_script(tag, attr, value) and not urlsplit(value).scheme:
                     url = urlsplit(value)
                     if url.path:
-                        self.assertTrue((ROOT / url.path.lstrip("/")).is_file(), value)
+                        target = ROOT / ("index.html" if url.path == "/" else url.path.lstrip("/"))
+                        self.assertTrue(target.is_file(), value)
                     elif url.fragment:
                         self.assertTrue(any(a.get("id") == url.fragment for _, a in self.page.elements), value)
 
@@ -219,23 +229,85 @@ class SiteTests(unittest.TestCase):
                 self.assertEqual(scripts, expected)
                 self.assertEqual(html.count("_analytics/"), len(expected))
 
-    def test_standalone_project_pages(self):
-        for key in ("market", "db", "craft", "eorzea"):
-            with self.subTest(project=key):
-                html = (ROOT / "projects" / f"{key}.html").read_text()
+    def test_entry_pages_and_social_meta(self):
+        domestic = os.environ.get("SITE_TARGET") == "cn"
+        origin = "https://icexiv.top" if domestic else "https://icexiv.github.io"
+        entries = [
+            (ROOT / "index.html", "market", 0, f"{origin}/", f"{origin}/", "IceXIV · FF14 工具集", "market"),
+            (ROOT / "projects" / "market.html", "market", 0, f"{origin}/", f"{origin}/projects/market.html", "Market · IceXIV", "market"),
+            (ROOT / "projects" / "db.html", "db", 1, f"{origin}/projects/db.html", f"{origin}/projects/db.html", "DB · IceXIV", "db"),
+            (ROOT / "projects" / "craft.html", "craft", 2, f"{origin}/projects/craft.html", f"{origin}/projects/craft.html", "icexiv-craft-helper · IceXIV", "craft"),
+            (ROOT / "projects" / "eorzea.html", "eorzea", 3, f"{origin}/projects/eorzea.html", f"{origin}/projects/eorzea.html", "Eorzea · IceXIV", "eorzea"),
+        ]
+        for file_path, expected_id, expected_index, expected_canonical, expected_og_url, expected_title, expected_og_id in entries:
+            with self.subTest(page=str(file_path.relative_to(ROOT))):
+                html = file_path.read_text()
                 page = Page(html)
+                # Full carousel + 4 panels exist in DOM on every entry page
+                cards = page.with_class("project-card")
                 panels = page.with_class("project-panel")
-                self.assertEqual(len(panels), 1)
-                self.assertEqual(panels[0][1]["data-project-panel"], key)
-                self.assertNotIn("hidden", panels[0][1])
-                self.assertEqual(page.with_class("project-card"), [])
-                self.assertIn(f'href="/projects/{key}.html"', PAGE.read_text())
+                selectors = [a for _, a in page.elements if "data-select" in a]
+                jumps = [a for _, a in page.elements if "data-jump" in a]
+                copy_buttons = [a for _, a in page.elements if "data-copy-link" in a]
+                self.assertEqual(len(cards), 4)
+                self.assertEqual(len(panels), 4)
+                self.assertEqual(len(selectors), 4)
+                self.assertEqual(len(jumps), 4)
+                self.assertEqual(len(copy_buttons), 4)
+                # Baked initial state matches the target product
+                tracks = [a for _, a in page.elements if a.get("id") == "project-track"]
+                self.assertEqual(len(tracks), 1)
+                self.assertEqual(tracks[0].get("data-initial-project"), expected_id)
+                self.assertEqual(getattr(page, "carousel_position", "").strip(), f"{expected_index + 1} / 4")
+                selected_cards = [a["data-project"] for _, a in cards if "is-selected" in a.get("class", "").split()]
+                self.assertEqual(selected_cards, [expected_id])
+                pressed = [a["data-select"] for a in selectors if a.get("aria-pressed") == "true"]
+                self.assertEqual(pressed, [expected_id])
+                current_jumps = [a["data-jump"] for a in jumps if a.get("aria-current") == "true"]
+                self.assertEqual(current_jumps, [expected_id])
+                visible_panels = [a["data-project-panel"] for _, a in panels if "hidden" not in a]
+                self.assertEqual(visible_panels, [expected_id])
+                scrollbars = [a for _, a in page.with_class("project-scrollbar")]
+                self.assertEqual(len(scrollbars), 1)
+                self.assertEqual(scrollbars[0]["value"], str(expected_index))
+                # Copy-link targets follow canonical paths
+                copy_paths = [a["data-copy-link"] for a in copy_buttons]
+                self.assertEqual(copy_paths, ["/", "/projects/db.html", "/projects/craft.html", "/projects/eorzea.html"])
+                # Title, canonical, Open Graph, and Twitter Card meta
+                self.assertEqual(getattr(page, "title", "").strip(), expected_title)
+                canonicals = [a["href"] for tag, a in page.elements if tag == "link" and a.get("rel") == "canonical"]
+                self.assertEqual(canonicals, [expected_canonical])
+                meta_name = {a["name"]: a.get("content", "") for tag, a in page.elements if tag == "meta" and "name" in a}
+                meta_prop = {a["property"]: a.get("content", "") for tag, a in page.elements if tag == "meta" and "property" in a}
+                self.assertTrue(meta_name.get("description"))
+                self.assertEqual(meta_prop.get("og:type"), "website")
+                self.assertEqual(meta_prop.get("og:site_name"), "IceXIV")
+                self.assertEqual(meta_prop.get("og:title"), expected_title)
+                self.assertEqual(meta_prop.get("og:description"), meta_name["description"])
+                self.assertEqual(meta_prop.get("og:url"), expected_og_url)
+                expected_og_image = f"{origin}/og/{expected_og_id}.png"
+                self.assertEqual(meta_prop.get("og:image"), expected_og_image)
+                self.assertEqual(meta_prop.get("og:image:width"), "1200")
+                self.assertEqual(meta_prop.get("og:image:height"), "630")
+                self.assertEqual(meta_name.get("twitter:card"), "summary_large_image")
+                self.assertEqual(meta_name.get("twitter:image"), expected_og_image)
+                # OG image asset exists and is 1200x630 PNG
+                og_file = ROOT / "og" / f"{expected_og_id}.png"
+                self.assertTrue(og_file.is_file(), f"missing OG image: {og_file}")
+                og_bytes = og_file.read_bytes()
+                self.assertEqual(og_bytes[:8], b"\x89PNG\r\n\x1a\n")
+                width, height = struct.unpack(">II", og_bytes[16:24])
+                self.assertEqual((width, height), (1200, 630))
+                # Every local src/href reference exists in ROOT
                 for tag, attrs in page.elements:
                     for field in ("src", "href"):
                         value = attrs.get(field, "")
                         parsed = urlsplit(value)
                         if parsed.path and not parsed.scheme and not is_origin_script(tag, field, value):
-                            self.assertTrue((ROOT / parsed.path.lstrip("/")).is_file(), value)
+                            if parsed.path == "/":
+                                self.assertTrue((ROOT / "index.html").is_file(), value)
+                            else:
+                                self.assertTrue((ROOT / parsed.path.lstrip("/")).is_file(), value)
 
 
 if __name__ == "__main__":

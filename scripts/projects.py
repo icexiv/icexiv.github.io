@@ -18,6 +18,17 @@ ICON_FILES = {
 
 DEFAULT_DOWNLOAD_PLATFORMS = ["windows-x86_64", "linux-x86_64", "macos-aarch64"]
 
+DEFAULT_ORIGINS = {
+    "global": "https://icexiv.github.io",
+    "cn": "https://icexiv.top",
+}
+
+HOME_TITLE = "IceXIV · FF14 工具集"
+HOME_DESCRIPTION = (
+    "IceXIV · FF14 工具集：Market 市场查价、DB 物品与任务图鉴、"
+    "icexiv-craft-helper 离线 AI 生产制作助手、Eorzea 跨平台国服启动器。"
+)
+
 
 def embedded_html(body, page_url):
     """Keep local document links valid when a body is embedded on the homepage."""
@@ -29,11 +40,21 @@ def embedded_html(body, page_url):
     return re.sub(r'\b(href|src)="([^"]*)"', replace, body)
 
 
+def resolve_origin(deployment, target="global"):
+    """Resolve absolute site origin for the build target."""
+    key = "cn_origin" if target == "cn" else "global_origin"
+    origin = deployment.get(key) or DEFAULT_ORIGINS.get(target, DEFAULT_ORIGINS["global"])
+    return origin.rstrip("/")
+
+
 def catalog(request, target="global"):
     """Join project metadata with compiled bodies; resolve per-target action URLs."""
     pages = {page["route"]["path"]: page for page in request["pages"]}
     entries = request["data"]["projects"]["projects"]
     deployment = request["data"].get("deployment", {})
+    origin = resolve_origin(deployment, target)
+    home_page = pages.get("index.md")
+    home_title = home_page["title"] if home_page and home_page.get("title") else HOME_TITLE
     default_manifest = deployment.get("server_manifest" if target == "cn" else "github_manifest", "")
     default_source = "tos" if target == "cn" else "github"
     if not entries:
@@ -53,9 +74,25 @@ def catalog(request, target="global"):
             raise ValueError(f"project page must use the project template: {source}")
         if entry["icon"] not in ICON_FILES:
             raise ValueError(f"unknown project icon: {entry['icon']}")
-        common = dict(entry, title=page["title"], url=page["route"]["url"],
-                      icon_path=ICON_FILES[entry["icon"]],
-                      active=index == 0, panel_id=f"project-{key}", heading_id=f"{key}-heading")
+        is_default = index == 0
+        page_url = page["route"]["url"]
+        share_path = "/" if is_default else page_url
+        og_image_path = f"og/{key}.png"
+        common = dict(
+            entry,
+            title=page["title"],
+            nav_title=entry.get("nav_title", page["title"]),
+            page_title=home_title if is_default else f"{page['title']} · IceXIV",
+            url=page_url,
+            share_path=share_path,
+            share_url=f"{origin}{share_path}",
+            og_image_path=og_image_path,
+            og_image=f"{origin}/{og_image_path}",
+            icon_path=ICON_FILES[entry["icon"]],
+            active=is_default,
+            panel_id=f"project-{key}",
+            heading_id=f"{key}-heading",
+        )
         action_urls = entry.get("action_urls")
         if action_urls:
             resolved = action_urls.get(target, entry.get("action_url"))
@@ -73,13 +110,67 @@ def catalog(request, target="global"):
         cards.append(common)
         navigation.append({
             "id": common["id"],
-            "title": entry.get("nav_title", common["title"]),
+            "title": common["nav_title"],
             "active": common["active"],
             "panel_id": common["panel_id"],
         })
-        panels.append(dict(common, html=embedded_html(page["html"], page["route"]["url"])))
+        panels.append(dict(common, html=embedded_html(page["html"], page_url)))
     return {"cards": cards, "navigation": navigation, "panels": panels,
             "count": len(cards), "max": len(cards) - 1}
+
+
+def og_image_alt(title):
+    if title.lower().startswith("icexiv"):
+        return f"{title} 产品预览卡片"
+    return f"icexiv {title} 产品预览卡片"
+
+
+def pages_meta(request, catalog_data, target="global"):
+    """Build per-URL document metadata and baked initial selection state."""
+    deployment = request["data"].get("deployment", {})
+    origin = resolve_origin(deployment, target)
+    pages_by_path = {page["route"]["path"]: page for page in request["pages"]}
+    home_page = pages_by_path.get("index.md")
+    home_title = home_page["title"] if home_page and home_page.get("title") else HOME_TITLE
+    default_card = catalog_data["cards"][0]
+
+    home_meta = {
+        "title": home_title,
+        "description": HOME_DESCRIPTION,
+        "canonical": f"{origin}/",
+        "og_title": home_title,
+        "og_description": HOME_DESCRIPTION,
+        "og_url": f"{origin}/",
+        "og_image": default_card["og_image"],
+        "og_image_alt": og_image_alt(default_card["title"]),
+        "active_index": 0,
+        "active_id": default_card["id"],
+        "active_nav_title": default_card["nav_title"],
+    }
+
+    meta = {"default": home_meta, "/": home_meta, "/index.html": home_meta}
+    if home_page:
+        meta[home_page["route"]["url"]] = home_meta
+
+    for index, card in enumerate(catalog_data["cards"]):
+        is_default = index == 0
+        product_title = f"{card['title']} · IceXIV"
+        product_meta = {
+            "title": product_title,
+            "description": card["description"],
+            "canonical": f"{origin}/" if is_default else f"{origin}{card['url']}",
+            "og_title": product_title,
+            "og_description": card["description"],
+            "og_url": f"{origin}{card['url']}",
+            "og_image": card["og_image"],
+            "og_image_alt": og_image_alt(card["title"]),
+            "active_index": index,
+            "active_id": card["id"],
+            "active_nav_title": card["nav_title"],
+        }
+        meta[card["url"]] = product_meta
+
+    return meta
 
 
 def respond(request):
@@ -94,11 +185,17 @@ def respond(request):
     target = os.environ.get("SITE_TARGET", "global")
     if target not in {"global", "cn"}:
         raise ValueError("SITE_TARGET must be global or cn")
-    data["catalog"] = catalog(request, target)
+    catalog_data = catalog(request, target)
+    data["catalog"] = catalog_data
+    data["pages_meta"] = pages_meta(request, catalog_data, target)
     deployment = data["deployment"]
-    data["deployment"] = dict(deployment, target=target,
+    data["deployment"] = dict(
+        deployment,
+        target=target,
+        origin=resolve_origin(deployment, target),
         manifest=deployment["server_manifest" if target == "cn" else "github_manifest"],
-        source="tos" if target == "cn" else "github")
+        source="tos" if target == "cn" else "github",
+    )
     root = Path(request["root"])
     data["revisions"] = {
         name: hashlib.sha256((root / "static" / name).read_bytes()).hexdigest()[:12]

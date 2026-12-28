@@ -12,235 +12,379 @@
   const downloadOptions = [...document.querySelectorAll('.download-options')];
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const pointerMotion = window.matchMedia('(hover: hover) and (pointer: fine)');
+
   function initializeCarousel() {
-  let selected = 0;
-  let programmaticSelection = null;
-  let scrubbing = false;
+    let selected = 0;
+    let programmaticSelection = null;
+    let scrubbing = false;
 
-  if (!track || cards.length === 0 || selectors.length !== panels.length) return;
+    if (!track || cards.length === 0 || selectors.length !== panels.length) return;
 
-  let indicatorFrame = null;
-  function railBounds() {
-    const first = cards[0].offsetLeft + cards[0].offsetWidth / 2 - track.clientWidth / 2;
-    const lastCard = cards[cards.length - 1];
-    const last = lastCard.offsetLeft + lastCard.offsetWidth / 2 - track.clientWidth / 2;
-    return { first, last };
-  }
+    const projectIds = cards.map(card => card.dataset.project);
+    const idToIndex = new Map(projectIds.map((id, index) => [id, index]));
+    const defaultId = projectIds[0];
 
-  function updateIndicator() {
-    indicatorFrame = null;
-    if (!pagination) return;
-    const { first, last } = railBounds();
-    const progress = last > first ? Math.max(0, Math.min(1, (track.scrollLeft - first) / (last - first))) : 0;
-    const index = progress * (cards.length - 1);
-    pagination.style.setProperty('--indicator-index', String(index));
-    pagination.style.setProperty('--thumb-width', `${pagination.clientWidth / cards.length}px`);
+    function canonicalPathFor(id) {
+      return id === defaultId ? '/' : `/projects/${id}.html`;
+    }
+
+    function resolveProjectFromPathname(pathname) {
+      let decoded;
+      try {
+        decoded = decodeURIComponent(String(pathname || ''));
+      } catch {
+        return null;
+      }
+      const normalized = decoded.normalize('NFC').replace(/\/+$/, '').toLowerCase();
+      if (normalized === '' || normalized === '/index.html') return 0;
+      const match = /^\/projects\/([a-z][a-z0-9-]*)\.html$/.exec(normalized);
+      if (match && idToIndex.has(match[1])) return idToIndex.get(match[1]);
+      return null;
+    }
+
+    function syncUrl(index, mode) {
+      if (mode === 'none') return;
+      const key = projectIds[index];
+      const targetPath = canonicalPathFor(key);
+      let nextUrl;
+      try {
+        nextUrl = new URL(window.location.href);
+        nextUrl.pathname = targetPath;
+      } catch {
+        return;
+      }
+      if (nextUrl.pathname === window.location.pathname && nextUrl.href === window.location.href) return;
+      const nextHref = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+      try {
+        if (mode === 'push') {
+          window.history.pushState({ project: key }, '', nextHref);
+        } else if (mode === 'replace') {
+          window.history.replaceState({ project: key }, '', nextHref);
+        }
+      } catch {
+        // Ignore history errors in opaque origins (e.g. file://).
+      }
+    }
+
+    let indicatorFrame = null;
+    function railBounds() {
+      const first = cards[0].offsetLeft + cards[0].offsetWidth / 2 - track.clientWidth / 2;
+      const lastCard = cards[cards.length - 1];
+      const last = lastCard.offsetLeft + lastCard.offsetWidth / 2 - track.clientWidth / 2;
+      return { first, last };
+    }
+
+    function updateIndicator() {
+      indicatorFrame = null;
+      if (!pagination) return;
+      const { first, last } = railBounds();
+      const progress = last > first ? Math.max(0, Math.min(1, (track.scrollLeft - first) / (last - first))) : 0;
+      const index = progress * (cards.length - 1);
+      pagination.style.setProperty('--indicator-index', String(index));
+      pagination.style.setProperty('--thumb-width', `${pagination.clientWidth / cards.length}px`);
+      if (scrollbar) {
+        if (!scrubbing) scrollbar.value = String(index);
+        scrollbar.setAttribute('aria-valuetext', selectors[Math.round(index)].textContent.trim());
+      }
+    }
+
+    function queueIndicator() {
+      if (indicatorFrame === null) indicatorFrame = requestAnimationFrame(updateIndicator);
+    }
+
+    if (pagination) pagination.style.setProperty('--project-count', String(cards.length));
+    track.addEventListener('scroll', queueIndicator, { passive: true });
+
+    const resetTilt = () => {
+      document.querySelectorAll('.screen').forEach(screen => {
+        screen.classList.remove('is-tilting');
+        screen.style.removeProperty('--tilt-x');
+        screen.style.removeProperty('--tilt-y');
+      });
+    };
+
+    function centerSelected(animate) {
+      const card = cards[selected];
+      track.style.setProperty('--edge-space', `${Math.max(6, (track.clientWidth - card.offsetWidth) / 2)}px`);
+      // 以布局位置居中，不让相邻卡片的透视/缩放影响滚动目标。
+      const left = card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2;
+      if (Math.abs(left - track.scrollLeft) < 1) { programmaticSelection = null; queueIndicator(); return; }
+      programmaticSelection = selected;
+      track.scrollTo({ left, behavior: animate && !reducedMotion.matches ? 'smooth' : 'instant' });
+      queueIndicator();
+    }
+
+    function updateSelection(index) {
+      downloadOptions.forEach(details => { details.open = false; });
+      selected = (index + cards.length) % cards.length;
+      const key = cards[selected].dataset.project;
+
+      cards.forEach((card, cardIndex) => {
+        const delta = cardIndex - selected;
+        const distance = Math.min(Math.abs(delta), 3);
+        card.classList.toggle('is-selected', delta === 0);
+        card.dataset.position = delta < 0 ? 'before' : delta > 0 ? 'after' : 'selected';
+        card.style.setProperty('--card-angle', `${delta < 0 ? 24 : delta > 0 ? -24 : 0}deg`);
+        card.style.setProperty('--card-depth', `${distance * 36}px`);
+        card.style.setProperty('--card-scale', String(1 - distance * .04));
+        card.style.zIndex = String(cards.length - Math.min(Math.abs(delta), cards.length - 1));
+      });
+      selectors.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.select === key)));
+      jumpButtons.forEach(button => {
+        if (button.dataset.jump === key) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+      });
+      panels.forEach(panel => { panel.hidden = panel.dataset.projectPanel !== key; });
+      position.textContent = `${selected + 1} / ${cards.length}`;
+      const pageTitle = cards[selected].dataset.pageTitle;
+      if (pageTitle && document.title !== pageTitle) document.title = pageTitle;
+      resetTilt();
+    }
+
+    function choose(index, { scroll = true, focus = false, animate = true, historyMode = 'push' } = {}) {
+      if (scrubbing) stopScrubbing();
+      const prev = selected;
+      updateSelection(index);
+      if (scroll) {
+        centerSelected(animate);
+      }
+      if (focus) selectors[selected].focus({ preventScroll: true });
+      if (selected !== prev || historyMode === 'replace') {
+        syncUrl(selected, historyMode);
+      }
+    }
+
+    selectors.forEach((button, index) => {
+      button.disabled = false;
+      button.addEventListener('click', () => choose(index));
+      button.addEventListener('keydown', event => {
+        let target;
+        if (event.key === 'ArrowLeft') target = index - 1;
+        if (event.key === 'ArrowRight') target = index + 1;
+        if (event.key === 'Home') target = 0;
+        if (event.key === 'End') target = cards.length - 1;
+        if (target !== undefined) {
+          event.preventDefault();
+          choose(target, { focus: true });
+        }
+      });
+    });
+
+    previous.disabled = false;
+    next.disabled = false;
+    previous.addEventListener('click', () => choose(selected - 1));
+    next.addEventListener('click', () => choose(selected + 1));
+
+    jumpButtons.forEach((button, index) => {
+      button.disabled = false;
+      button.addEventListener('click', () => choose(index));
+      button.addEventListener('keydown', event => {
+        let target;
+        if (event.key === 'ArrowLeft') target = index - 1;
+        if (event.key === 'ArrowRight') target = index + 1;
+        if (event.key === 'Home') target = 0;
+        if (event.key === 'End') target = cards.length - 1;
+        if (target !== undefined) {
+          event.preventDefault();
+          choose(target);
+          jumpButtons[selected].focus({ preventScroll: true });
+        }
+      });
+    });
+
+    function stopScrubbing() {
+      scrubbing = false;
+      track.classList.remove('is-scrubbing');
+    }
+
+    function beginScrubbing() {
+      scrubbing = true;
+      programmaticSelection = null;
+      track.classList.add('is-scrubbing');
+      track.scrollTo({ left: track.scrollLeft, behavior: 'instant' });
+    }
+
+    function scrub() {
+      if (!scrubbing) beginScrubbing();
+      const target = Math.round(Number(scrollbar.value));
+      if (target !== selected) updateSelection(target);
+      const { first, last } = railBounds();
+      const progress = Number(scrollbar.value) / Math.max(1, cards.length - 1);
+      track.scrollTo({ left: first + progress * (last - first), behavior: 'instant' });
+      queueIndicator();
+    }
+
+    function finishScrubbing() {
+      if (!scrubbing) return;
+      const target = Math.round(Number(scrollbar.value));
+      stopScrubbing();
+      choose(target, { historyMode: 'replace' });
+    }
+
     if (scrollbar) {
-      if (!scrubbing) scrollbar.value = String(index);
-      scrollbar.setAttribute('aria-valuetext', selectors[Math.round(index)].textContent.trim());
+      scrollbar.max = String(cards.length - 1);
+      scrollbar.disabled = cards.length < 2;
+      scrollbar.addEventListener('pointerdown', beginScrubbing);
+      scrollbar.addEventListener('input', scrub);
+      scrollbar.addEventListener('change', finishScrubbing);
+      scrollbar.addEventListener('pointercancel', finishScrubbing);
+      scrollbar.addEventListener('blur', finishScrubbing);
+      window.addEventListener('pointerup', finishScrubbing);
+      window.addEventListener('blur', finishScrubbing);
+      scrollbar.addEventListener('keydown', event => {
+        let target;
+        const current = scrubbing ? Math.round(Number(scrollbar.value)) : selected;
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowDown' || event.key === 'PageUp') target = current - 1;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'PageDown') target = current + 1;
+        if (event.key === 'Home') target = 0;
+        if (event.key === 'End') target = cards.length - 1;
+        if (target !== undefined) {
+          event.preventDefault();
+          choose(Math.max(0, Math.min(cards.length - 1, target)));
+        }
+      });
     }
-  }
 
-  function queueIndicator() {
-    if (indicatorFrame === null) indicatorFrame = requestAnimationFrame(updateIndicator);
-  }
-
-  if (pagination) pagination.style.setProperty('--project-count', String(cards.length));
-  track.addEventListener('scroll', queueIndicator, { passive: true });
-
-  const resetTilt = () => {
-    document.querySelectorAll('.screen').forEach(screen => {
-      screen.classList.remove('is-tilting');
-      screen.style.removeProperty('--tilt-x');
-      screen.style.removeProperty('--tilt-y');
-    });
-  };
-
-  function centerSelected(animate) {
-    const card = cards[selected];
-    track.style.setProperty('--edge-space', `${Math.max(6, (track.clientWidth - card.offsetWidth) / 2)}px`);
-    // 以布局位置居中，不让相邻卡片的透视/缩放影响滚动目标。
-    const left = card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2;
-    if (Math.abs(left - track.scrollLeft) < 1) { programmaticSelection = null; queueIndicator(); return; }
-    programmaticSelection = selected;
-    track.scrollTo({ left, behavior: animate && !reducedMotion.matches ? 'smooth' : 'instant' });
-    queueIndicator();
-  }
-
-  function updateSelection(index) {
-    downloadOptions.forEach(details => { details.open = false; });
-    selected = (index + cards.length) % cards.length;
-    const key = cards[selected].dataset.project;
-
-    cards.forEach((card, index) => {
-      const delta = index - selected;
-      const distance = Math.min(Math.abs(delta), 3);
-      card.classList.toggle('is-selected', delta === 0);
-      card.dataset.position = delta < 0 ? 'before' : delta > 0 ? 'after' : 'selected';
-      card.style.setProperty('--card-angle', `${delta < 0 ? 24 : delta > 0 ? -24 : 0}deg`);
-      card.style.setProperty('--card-depth', `${distance * 36}px`);
-      card.style.setProperty('--card-scale', String(1 - distance * .04));
-      card.style.zIndex = String(cards.length - Math.min(Math.abs(delta), cards.length - 1));
-    });
-    selectors.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.select === key)));
-    jumpButtons.forEach(button => {
-      if (button.dataset.jump === key) button.setAttribute('aria-current', 'true');
-      else button.removeAttribute('aria-current');
-    });
-    panels.forEach(panel => { panel.hidden = panel.dataset.projectPanel !== key; });
-    position.textContent = `${selected + 1} / ${cards.length}`;
-    resetTilt();
-  }
-
-  function choose(index, { scroll = true, focus = false, animate = true } = {}) {
-    if (scrubbing) stopScrubbing();
-    updateSelection(index);
-    if (scroll) {
-      centerSelected(animate);
+    // 原生滑动吸附结束后，同步选中居中的项目，不在滑动途中反复切换详情。
+    function selectCenteredCard() {
+      if (scrubbing) return;
+      const center = track.scrollLeft + track.clientWidth / 2;
+      // 被焦点或尺寸变化中断的平滑滚动，不应覆盖用户刚选中的项目。
+      if (programmaticSelection !== null) {
+        const target = cards[selected];
+        if (Math.abs(target.offsetLeft + target.offsetWidth / 2 - center) >= 1) centerSelected(false);
+        else programmaticSelection = null;
+        return;
+      }
+      let closest = selected;
+      let distance = Infinity;
+      cards.forEach((card, index) => {
+        const delta = Math.abs(card.offsetLeft + card.offsetWidth / 2 - center);
+        if (delta < distance) { closest = index; distance = delta; }
+      });
+      if (closest !== selected) choose(closest, { animate: false, historyMode: 'replace' });
     }
-    if (focus) selectors[selected].focus({ preventScroll: true });
-  }
 
-  selectors.forEach((button, index) => {
-    button.disabled = false;
-    button.addEventListener('click', () => choose(index));
-    button.addEventListener('keydown', event => {
-      let target;
-      if (event.key === 'ArrowLeft') target = index - 1;
-      if (event.key === 'ArrowRight') target = index + 1;
-      if (event.key === 'Home') target = 0;
-      if (event.key === 'End') target = cards.length - 1;
-      if (target !== undefined) {
-        event.preventDefault();
-        choose(target, { focus: true });
-      }
-    });
-  });
-
-  previous.disabled = false;
-  next.disabled = false;
-  previous.addEventListener('click', () => choose(selected - 1));
-  next.addEventListener('click', () => choose(selected + 1));
-
-  jumpButtons.forEach((button, index) => {
-    button.disabled = false;
-    button.addEventListener('click', () => choose(index));
-    button.addEventListener('keydown', event => {
-      let target;
-      if (event.key === 'ArrowLeft') target = index - 1;
-      if (event.key === 'ArrowRight') target = index + 1;
-      if (event.key === 'Home') target = 0;
-      if (event.key === 'End') target = cards.length - 1;
-      if (target !== undefined) {
-        event.preventDefault();
-        choose(target);
-        jumpButtons[selected].focus({ preventScroll: true });
-      }
-    });
-  });
-
-  function stopScrubbing() {
-    scrubbing = false;
-    track.classList.remove('is-scrubbing');
-  }
-
-  function beginScrubbing() {
-    scrubbing = true;
-    programmaticSelection = null;
-    track.classList.add('is-scrubbing');
-    track.scrollTo({ left: track.scrollLeft, behavior: 'instant' });
-  }
-
-  function scrub() {
-    if (!scrubbing) beginScrubbing();
-    const target = Math.round(Number(scrollbar.value));
-    if (target !== selected) updateSelection(target);
-    const { first, last } = railBounds();
-    const progress = Number(scrollbar.value) / Math.max(1, cards.length - 1);
-    track.scrollTo({ left: first + progress * (last - first), behavior: 'instant' });
-    queueIndicator();
-  }
-
-  function finishScrubbing() {
-    if (!scrubbing) return;
-    const target = Math.round(Number(scrollbar.value));
-    stopScrubbing();
-    choose(target);
-  }
-
-  if (scrollbar) {
-    scrollbar.max = String(cards.length - 1);
-    scrollbar.disabled = cards.length < 2;
-    scrollbar.addEventListener('pointerdown', beginScrubbing);
-    scrollbar.addEventListener('input', scrub);
-    scrollbar.addEventListener('change', finishScrubbing);
-    scrollbar.addEventListener('pointercancel', finishScrubbing);
-    scrollbar.addEventListener('blur', finishScrubbing);
-    window.addEventListener('pointerup', finishScrubbing);
-    window.addEventListener('blur', finishScrubbing);
-    scrollbar.addEventListener('keydown', event => {
-      let target;
-      const current = scrubbing ? Math.round(Number(scrollbar.value)) : selected;
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown' || event.key === 'PageUp') target = current - 1;
-      if (event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'PageDown') target = current + 1;
-      if (event.key === 'Home') target = 0;
-      if (event.key === 'End') target = cards.length - 1;
-      if (target !== undefined) {
-        event.preventDefault();
-        choose(Math.max(0, Math.min(cards.length - 1, target)));
-      }
-    });
-  }
-
-  // 原生滑动吸附结束后，同步选中居中的项目，不在滑动途中反复切换详情。
-  function selectCenteredCard() {
-    if (scrubbing) return;
-    const center = track.scrollLeft + track.clientWidth / 2;
-    // 被焦点或尺寸变化中断的平滑滚动，不应覆盖用户刚选中的项目。
-    if (programmaticSelection !== null) {
-      const target = cards[selected];
-      if (Math.abs(target.offsetLeft + target.offsetWidth / 2 - center) >= 1) centerSelected(false);
-      else programmaticSelection = null;
-      return;
+    for (const event of ['pointerdown', 'touchstart', 'wheel']) {
+      track.addEventListener(event, () => { programmaticSelection = null; }, { passive: true });
     }
-    let closest = selected;
-    let distance = Infinity;
-    cards.forEach((card, index) => {
-      const delta = Math.abs(card.offsetLeft + card.offsetWidth / 2 - center);
-      if (delta < distance) { closest = index; distance = delta; }
+
+    if ('onscrollend' in track) {
+      track.addEventListener('scrollend', selectCenteredCard);
+    } else {
+      let scrollEndTimer;
+      track.addEventListener('scroll', () => {
+        clearTimeout(scrollEndTimer);
+        scrollEndTimer = setTimeout(selectCenteredCard, 150);
+      }, { passive: true });
+    }
+
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(() => {
+        if (scrubbing) {
+          track.style.setProperty('--edge-space', `${Math.max(6, (track.clientWidth - cards[selected].offsetWidth) / 2)}px`);
+          scrub();
+        } else centerSelected(false);
+      }).observe(track, { box: 'border-box' });
+    } else {
+      window.addEventListener('resize', () => centerSelected(false));
+    }
+
+    window.addEventListener('popstate', () => {
+      const target = resolveProjectFromPathname(window.location.pathname);
+      choose(target ?? 0, { animate: true, historyMode: 'none' });
     });
-    if (closest !== selected) choose(closest, { animate: false });
+
+    const fromPath = resolveProjectFromPathname(window.location.pathname);
+    const baked = track.dataset.initialProject;
+    const bakedIndex = baked && idToIndex.has(baked) ? idToIndex.get(baked) : 0;
+    const initialIndex = fromPath !== null ? fromPath : 0;
+    selected = bakedIndex;
+    choose(initialIndex, { animate: false, historyMode: fromPath !== null ? 'replace' : 'none' });
   }
 
-  for (const event of ['pointerdown', 'touchstart', 'wheel']) {
-    track.addEventListener(event, () => { programmaticSelection = null; }, { passive: true });
+  function copyTextFallback(text) {
+    if (!document.body || typeof document.createElement !== 'function') return false;
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '0';
+    area.style.left = '-9999px';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    const active = document.activeElement;
+    if (typeof area.focus === 'function') area.focus();
+    if (typeof area.select === 'function') area.select();
+    if (typeof area.setSelectionRange === 'function') area.setSelectionRange(0, text.length);
+    let copied = false;
+    try {
+      copied = Boolean(typeof document.execCommand === 'function' && document.execCommand('copy'));
+    } catch {
+      copied = false;
+    }
+    document.body.removeChild(area);
+    if (active && typeof active.focus === 'function') active.focus({ preventScroll: true });
+    return copied;
   }
 
-  if ('onscrollend' in track) {
-    track.addEventListener('scrollend', selectCenteredCard);
-  } else {
-    let scrollEndTimer;
-    track.addEventListener('scroll', () => {
-      clearTimeout(scrollEndTimer);
-      scrollEndTimer = setTimeout(selectCenteredCard, 150);
-    }, { passive: true });
+  async function copyText(text) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fall through to execCommand fallback when Clipboard API rejects.
+      }
+    }
+    return copyTextFallback(text);
   }
 
-  if ('ResizeObserver' in window) {
-    new ResizeObserver(() => {
-      if (scrubbing) {
-        track.style.setProperty('--edge-space', `${Math.max(6, (track.clientWidth - cards[selected].offsetWidth) / 2)}px`);
-        scrub();
-      } else centerSelected(false);
-    }).observe(track, { box: 'border-box' });
-  } else {
-    window.addEventListener('resize', () => centerSelected(false));
+  function shareUrlForButton(button) {
+    const path = button.dataset.copyLink || '/';
+    if (window.location && window.location.origin && window.location.origin !== 'null') {
+      try {
+        return new URL(path, window.location.origin).href;
+      } catch {
+        // Fall back to baked absolute share URL.
+      }
+    }
+    return button.dataset.shareUrl || path;
   }
 
-    choose(0, { animate: false });
+  function initializeCopyLinks() {
+    document.querySelectorAll('[data-copy-link]').forEach(button => {
+      button.disabled = false;
+      const label = button.querySelector('.copy-link-label');
+      const status = button.parentElement ? button.parentElement.querySelector('.copy-link-status') : null;
+      const defaultLabel = label ? label.textContent : '复制本产品链接';
+      const title = button.dataset.projectTitle || '';
+      let resetTimer = null;
+
+      button.addEventListener('click', async () => {
+        const url = shareUrlForButton(button);
+        const ok = await copyText(url);
+        clearTimeout(resetTimer);
+        if (ok) {
+          button.dataset.copied = 'true';
+          if (label) label.textContent = '已复制链接';
+          if (status) status.textContent = title ? `已复制 ${title} 链接` : '已复制链接';
+        } else {
+          delete button.dataset.copied;
+          if (label) label.textContent = '复制失败';
+          if (status) status.textContent = '复制失败，请手动复制地址栏链接';
+        }
+        resetTimer = setTimeout(() => {
+          delete button.dataset.copied;
+          if (label) label.textContent = defaultLabel;
+          if (status) status.textContent = '';
+        }, 2000);
+      });
+    });
   }
 
   initializeCarousel();
+  initializeCopyLinks();
 
   document.querySelectorAll('.visual-stage').forEach(stage => {
     const screen = stage.querySelector('.screen');

@@ -102,3 +102,38 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(craft_cn["download_platforms"], ["windows-x86_64", "linux-x86_64", "macos-aarch64", "macos-x86_64"])
         self.assertEqual(eorzea_global["download_source"], "github")
         self.assertEqual(eorzea_cn["download_source"], "tos")
+
+    def test_pages_meta_origins_canonical_and_og(self):
+        for target, origin in (("global", "https://icexiv.github.io"), ("cn", "https://icexiv.top")):
+            with self.subTest(target=target):
+                catalog = projects.catalog(self.request, target)
+                meta = projects.pages_meta(self.request, catalog, target)
+                self.assertEqual(meta["/"]["canonical"], f"{origin}/")
+                self.assertEqual(meta["/"]["og_url"], f"{origin}/")
+                self.assertEqual(meta["/"]["og_image"], f"{origin}/og/market.png")
+                self.assertEqual(meta["/"]["active_id"], "market")
+                self.assertEqual(meta["/"]["active_index"], 0)
+                # /projects/market.html deduplicates canonical to /
+                market = meta["/projects/market.html"]
+                self.assertEqual(market["canonical"], f"{origin}/")
+                self.assertEqual(market["og_url"], f"{origin}/projects/market.html")
+                self.assertEqual(market["og_image"], f"{origin}/og/market.png")
+                self.assertEqual(market["active_id"], "market")
+                # Remaining product pages have self-referential canonicals
+                for index, key in ((1, "db"), (2, "craft"), (3, "eorzea")):
+                    entry = meta[f"/projects/{key}.html"]
+                    self.assertEqual(entry["canonical"], f"{origin}/projects/{key}.html")
+                    self.assertEqual(entry["og_url"], f"{origin}/projects/{key}.html")
+                    self.assertEqual(entry["og_image"], f"{origin}/og/{key}.png")
+                    self.assertEqual(entry["active_id"], key)
+                    self.assertEqual(entry["active_index"], index)
+                # Share paths follow market -> /, others -> /projects/<id>.html
+                share_paths = {card["id"]: card["share_path"] for card in catalog["cards"]}
+                self.assertEqual(share_paths, {
+                    "market": "/",
+                    "db": "/projects/db.html",
+                    "craft": "/projects/craft.html",
+                    "eorzea": "/projects/eorzea.html",
+                })
+                self.assertEqual(projects.og_image_alt("icexiv-craft-helper"), "icexiv-craft-helper 产品预览卡片")
+                self.assertEqual(projects.og_image_alt("Market"), "icexiv Market 产品预览卡片")

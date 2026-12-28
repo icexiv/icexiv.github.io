@@ -1,20 +1,43 @@
 {% extends "base" %}
 {% block content %}
+{%- set entry = site.data.pages_meta | get(key=page.route.url, default=site.data.pages_meta.default) -%}
+{%- set active_index = entry.active_index -%}
+{%- set active_id = entry.active_id -%}
 <section class="intro-section page-width" aria-labelledby="intro-heading">
   <div class="intro-heading-row">
     <div><h1 id="intro-heading">现代 ff14 工具集</h1>幻想重构全套工具生态<br/><s>甚至 ff14 本身（x）</s></div>
     <div class="carousel-controls" aria-label="项目轮播控制">
-      <output id="carousel-position" aria-live="polite" aria-atomic="true">1 / {{ site.data.catalog.count }}</output>
+      <output id="carousel-position" aria-live="polite" aria-atomic="true">{{ active_index + 1 }} / {{ site.data.catalog.count }}</output>
       <button class="carousel-arrow" type="button" data-carousel-prev disabled aria-label="上一个项目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
       <button class="carousel-arrow" type="button" data-carousel-next disabled aria-label="下一个项目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
     </div>
   </div>
-  <ul class="project-track" id="project-track" aria-label="项目，支持横向滑动浏览">
-    {% for project in site.data.catalog.cards %}
-    <li class="project-card{% if project.active %} is-selected{% endif %}{% if project.unavailable %} unavailable{% endif %}" data-project="{{ project.id }}">
+  <ul class="project-track" id="project-track" data-initial-project="{{ active_id }}" aria-label="项目，支持横向滑动浏览">
+    {%- for project in site.data.catalog.cards -%}
+    {%- set is_active = project.id == active_id -%}
+    {%- set delta = loop.index0 - active_index -%}
+    {%- if delta < 0 -%}
+      {%- set abs_delta = 0 - delta -%}
+      {%- set pos = "before" -%}
+      {%- set angle = 24 -%}
+    {%- elif delta > 0 -%}
+      {%- set abs_delta = delta -%}
+      {%- set pos = "after" -%}
+      {%- set angle = -24 -%}
+    {%- else -%}
+      {%- set abs_delta = 0 -%}
+      {%- set pos = "selected" -%}
+      {%- set angle = 0 -%}
+    {%- endif -%}
+    {%- if abs_delta > 3 -%}{%- set distance = 3 -%}{%- else -%}{%- set distance = abs_delta -%}{%- endif -%}
+    {%- set depth = distance * 36 -%}
+    {%- set scale = 1 - distance * 0.04 -%}
+    {%- if abs_delta > site.data.catalog.max -%}{%- set z_off = site.data.catalog.max -%}{%- else -%}{%- set z_off = abs_delta -%}{%- endif -%}
+    {%- set z_index = site.data.catalog.count - z_off %}
+    <li class="project-card{% if is_active %} is-selected{% endif %}{% if project.unavailable %} unavailable{% endif %}" data-project="{{ project.id }}" data-page-title="{{ project.page_title }}" data-position="{{ pos }}" style="--card-angle: {{ angle }}deg; --card-depth: {{ depth }}px; --card-scale: {{ scale }}; z-index: {{ z_index }}">
       <div class="project-header">
         {% include "icon" %}
-        <h2><button class="project-select" id="choose-{{ project.id }}" type="button" data-select="{{ project.id }}" aria-pressed="{{ project.active }}" aria-controls="{{ project.panel_id }}" disabled>{{ project.title }}</button>{% if project.badge %} <span class="badge {{ project.badge_class }}">{{ project.badge }}</span>{% endif %}</h2>
+        <h2><button class="project-select" id="choose-{{ project.id }}" type="button" data-select="{{ project.id }}" aria-pressed="{% if is_active %}true{% else %}false{% endif %}" aria-controls="{{ project.panel_id }}" disabled>{{ project.title }}</button>{% if project.badge %} <span class="badge {{ project.badge_class }}">{{ project.badge }}</span>{% endif %}</h2>
         {% if project.repo %}<a class="repo-link" href="{{ project.repo }}" aria-label="GitHub 仓库：{{ project.repo_name }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#github-mark"/></svg><span>{{ project.repo_name }}</span></a>{% endif %}
       </div>
       <p class="project-description">{{ project.description }}</p>
@@ -23,13 +46,12 @@
         {% if project.note %}<p class="{% if project.unavailable %}unavailable-action{% else %}platform-note{% endif %}">{{ project.note }}</p>{% endif %}
       </div>
     </li>
-    {% endfor %}
+    {%- endfor %}
   </ul>
   <nav class="project-pagination" aria-label="快速切换项目" style="--project-count: {{ site.data.catalog.count }}">
-    {% for item in site.data.catalog.navigation %}<button class="project-jump" type="button" data-jump="{{ item.id }}"{% if item.active %} aria-current="true"{% endif %} aria-controls="{{ item.panel_id }}" disabled>{{ item.title }}</button>{% endfor %}
-    <input class="project-scrollbar" type="range" min="0" max="{{ site.data.catalog.max }}" step="any" value="0" aria-label="拖动切换项目" aria-valuetext="{{ site.data.catalog.navigation[0].title }}" aria-controls="project-track" disabled>
+    {% for item in site.data.catalog.navigation %}<button class="project-jump" type="button" data-jump="{{ item.id }}"{% if item.id == active_id %} aria-current="true"{% endif %} aria-controls="{{ item.panel_id }}" disabled>{{ item.title }}</button>{% endfor %}
+    <input class="project-scrollbar" type="range" min="0" max="{{ site.data.catalog.max }}" step="any" value="{{ active_index }}" aria-label="拖动切换项目" aria-valuetext="{{ entry.active_nav_title }}" aria-controls="project-track" disabled>
   </nav>
 </section>
-{% set standalone = false %}
 {% for project in site.data.catalog.panels %}{% include "panel" %}{% endfor %}
 {% endblock content %}
